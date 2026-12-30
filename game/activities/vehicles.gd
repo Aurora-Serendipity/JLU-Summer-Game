@@ -59,6 +59,8 @@ var _scooter_led_mat := StandardMaterial3D.new()
 var _skate_blade_l := Node3D.new()
 var _skate_blade_r := Node3D.new()
 var _skate_trail_node := MeshInstance3D.new()
+var _skate_im := ImmediateMesh.new()
+var _skate_mat := StandardMaterial3D.new()
 var _skate_trail: Array[Vector3] = []
 var _ripples: Array[Dictionary] = []
 
@@ -68,6 +70,11 @@ func _ready() -> void:
 	_build_boat_rig()
 	_build_scooter_rig()
 	_build_skate_blades()
+	_skate_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_skate_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_skate_mat.albedo_color = Color(0.88, 0.96, 1.0, 0.65)
+	_skate_trail_node.mesh = _skate_im
+	_skate_trail_node.material_override = _skate_mat
 	_skate_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_skate_trail_node.visible = false
 	add_child(_skate_trail_node)
@@ -435,7 +442,7 @@ func stop_vehicle() -> void:
 	_skate_blade_l.visible = false
 	_skate_blade_r.visible = false
 	_skate_trail_node.visible = false
-	_skate_trail_node.mesh = null
+	_skate_im.clear_surfaces()
 	_skate_trail.clear()
 	game.speed = 0.0
 	game.lean = 0.0
@@ -510,17 +517,12 @@ func _update_skate_visuals(pos: Vector3, heading: float, hop: float) -> void:
 		_skate_blade_r.position = pos + Vector3(0.12, hop + 0.08, 0.0)
 		_skate_blade_l.rotation = Vector3(0.0, heading, 0.0)
 		_skate_blade_r.rotation = Vector3(0.0, heading, 0.0)
+	_skate_im.clear_surfaces()
 	if _skate_trail.size() >= 2:
-		var im := ImmediateMesh.new()
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.88, 0.96, 1.0, 0.65)
-		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+		_skate_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _skate_mat)
 		for pt in _skate_trail:
-			im.surface_add_vertex(pt)
-		im.surface_end()
-		_skate_trail_node.mesh = im
+			_skate_im.surface_add_vertex(pt)
+		_skate_im.surface_end()
 
 
 func tick(dt: float) -> void:

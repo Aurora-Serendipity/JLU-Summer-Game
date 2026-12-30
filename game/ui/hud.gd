@@ -264,7 +264,11 @@ func _draw():
 			txt(Vector2(right-8.,py_pill+22.),pet_txt,CN,17,MINT,2,false)
 	if not game.session and game.folio.journal.unread and game.folio.journal.pages.is_empty() and game.clock<15.:
 		var fade=smoothstep(2.,2.6,game.clock)*(1.-smoothstep(13.,15.,game.clock))
-		var corner=Vector2(right-268.,160.-(1.-fade)*9.)
+		var env_y:=160.
+		if game.activities:
+			if game.activities.store.buff_remaining()>0.:env_y+=40.
+			if not game.flight.active and not game.activities.vehicles.is_active() and game.activities.store.active_pet()!="":env_y+=40.
+		var corner=Vector2(right-268.,env_y-(1.-fade)*9.)
 		box(corner,Vector2(274,68),Color(GLASS,fade*.81),10)
 		var envelope=corner+Vector2(19,21)
 		draw_rect(Rect2(envelope,Vector2(39,26)),Color(SUN,fade),false,2.,true)
@@ -331,7 +335,9 @@ func _draw():
 			Bindings.label("forward"),Bindings.label("left"),Bindings.label("backward"),
 			Bindings.label("right"),Bindings.label("run")]
 		if game.session:tip+="     "+Bindings.label("brake")+"  短跳"
-	if not game.headless_test and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE:tip="单击画面继续环视"
+	var modal_open:bool=(game.activities!=null and game.activities.hub.visible) or (game.midnight!=null and (game.midnight.board.visible or (game.midnight.ending_ui!=null and game.midnight.ending_ui.visible)))
+	if not modal_open and not game.headless_test and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE:tip="单击画面继续环视"
+	if modal_open:tip=""
 	if tip:
 		var space=CN.get_string_size(tip,0,-1,22).x
 		box(Vector2(w*.5-space*.5-23,h-89),Vector2(space+46.,49),Color(.024,.048,.063,.68),24)

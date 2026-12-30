@@ -337,17 +337,21 @@ func _draw_overlay() -> void:
 
 	# Contextual doorway or UV clue prompt
 	if game.doorway != "":
-		var dr := Rect2(w * 0.5 - 155.0, h - 142.0, 310.0, 48.0)
-		sb.border_color = CRIMSON
+		var d_txt: String = "R 收起收音机后按 E 互动" if tools.radio_open else "E  进入" + String(game.doorway)
+		var dw: float = maxf(310.0, CN.get_string_size(d_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48.0)
+		var dr := Rect2(w * 0.5 - dw * 0.5, h - 142.0, dw, 48.0)
+		sb.border_color = GOLD if tools.radio_open else CRIMSON
 		overlay.draw_style_box(sb, dr)
-		overlay.draw_string(CN, Vector2(dr.position.x, dr.position.y + 31.0), "E  进入" + String(game.doorway), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x, 20, GOLD)
+		overlay.draw_string(CN, Vector2(dr.position.x, dr.position.y + 31.0), d_txt, HORIZONTAL_ALIGNMENT_CENTER, dr.size.x, 20, GOLD)
 	else:
 		var uv_id: String = tools.nearby_uv_clue()
 		if uv_id != "":
-			var pr := Rect2(w * 0.5 - 125.0, h - 142.0, 250.0, 48.0)
-			sb.border_color = VIOLET
+			var u_txt: String = "R 收起收音机后按 E 互动" if tools.radio_open else "E  查验紫外痕迹"
+			var uw: float = maxf(250.0, CN.get_string_size(u_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48.0)
+			var pr := Rect2(w * 0.5 - uw * 0.5, h - 142.0, uw, 48.0)
+			sb.border_color = GOLD if tools.radio_open else VIOLET
 			overlay.draw_style_box(sb, pr)
-			overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 31.0), "E  查验紫外痕迹", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, VIOLET)
+			overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 31.0), u_txt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, GOLD if tools.radio_open else VIOLET)
 
 
 func _build_door_beacons() -> void:

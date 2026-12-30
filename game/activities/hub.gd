@@ -319,7 +319,7 @@ func _draw() -> void:
 		manager.store.fish_species_count(), Lake.SPECIES.size(),
 		manager.store.swan_fed(), pet_lbl
 	]
-	_txt(Vector2(1744, 968), summary, 19, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 860.0)
+	_txt(Vector2(884, 968), summary, 19, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 860.0)
 
 
 func _draw_races() -> void:
@@ -362,7 +362,7 @@ func _draw_fish_and_swans() -> void:
 		manager.store.swan_fed(), manager.store.swan_title()
 	]
 	_txt(Vector2(174, 228), header_text, 24, GOLD)
-	_txt(Vector2(1744, 228), "靠近湖边天鹅按 F 投喂面包屑", 20, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 520.0)
+	_txt(Vector2(1224, 228), "靠近湖边天鹅按 F 投喂面包屑", 20, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 520.0)
 
 	# 2x5 species grid
 	var gap_x := 22.0

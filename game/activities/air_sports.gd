@@ -42,6 +42,8 @@ var _paper_land_timer := 0.0
 var _paper_trail: Array[Vector3] = []
 var _paper_node := Node3D.new()
 var _trail_node := MeshInstance3D.new()
+var _trail_im := ImmediateMesh.new()
+var _trail_mat := StandardMaterial3D.new()
 var _paper_saved_cam := Transform3D.IDENTITY
 var _paper_saved_fov := 54.0
 var _paper_saved_hero := true
@@ -110,6 +112,11 @@ func _build_paper_plane() -> void:
 	_paper_node.add_child(mi)
 	_paper_node.visible = false
 
+	_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_trail_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.58)
+	_trail_node.mesh = _trail_im
+	_trail_node.material_override = _trail_mat
 	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trail_node.visible = false
 	add_child(_trail_node)
@@ -195,14 +202,14 @@ func _build_launch_pad() -> void:
 
 	var lbl := Label3D.new()
 	lbl.font = CN
-	lbl.font_size = 46
-	lbl.pixel_size = 0.0065
+	lbl.font_size = 38
+	lbl.pixel_size = 0.0040
 	lbl.outline_size = 8
 	lbl.modulate = GOLD
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = base + Vector3(2.4, 3.65, 0.0)
+	lbl.position = base + Vector3(2.4, 3.35, 0.0)
 	lbl.text = "滑翔翼起飞台"
-	lbl.visibility_range_end = 42.0
+	lbl.visibility_range_end = 30.0
 	_pad_root.add_child(lbl)
 
 
@@ -434,7 +441,7 @@ func tick(dt: float) -> void:
 				paper_active = false
 				_paper_node.visible = false
 				_trail_node.visible = false
-				_trail_node.mesh = null
+				_trail_im.clear_surfaces()
 
 		if paper_chase:
 			var back := -paper_vel.normalized() if paper_vel.length_squared() > 0.1 else Vector3.BACK
@@ -483,18 +490,13 @@ func tick(dt: float) -> void:
 
 
 func _rebuild_trail() -> void:
+	_trail_im.clear_surfaces()
 	if _paper_trail.size() < 2:
 		return
-	var im := ImmediateMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.58)
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+	_trail_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _trail_mat)
 	for pt in _paper_trail:
-		im.surface_add_vertex(pt)
-	im.surface_end()
-	_trail_node.mesh = im
+		_trail_im.surface_add_vertex(pt)
+	_trail_im.surface_end()
 
 
 func handle_input(e: InputEvent) -> bool:

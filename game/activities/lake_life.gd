@@ -58,6 +58,8 @@ var _cast_to := Vector3.ZERO
 var _rod_root := Node3D.new()
 var _rod_tip := Node3D.new()
 var _line_mesh := MeshInstance3D.new()
+var _line_im := ImmediateMesh.new()
+var _line_mat := StandardMaterial3D.new()
 var _bobber := Node3D.new()
 
 # Reeling tension gauge
@@ -197,6 +199,11 @@ func _build_tackle_rig() -> void:
 	_rod_root.add_child(_rod_tip)
 	_rod_root.visible = false
 
+	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_line_mat.albedo_color = Color(0.95, 0.96, 0.98, 0.78)
+	_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_line_mesh.mesh = _line_im
+	_line_mesh.material_override = _line_mat
 	_line_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_line_mesh.visible = false
 	add_child(_line_mesh)
@@ -388,7 +395,7 @@ func stop_fishing() -> void:
 	_rod_root.visible = false
 	_line_mesh.visible = false
 	_bobber.visible = false
-	_line_mesh.mesh = null
+	_line_im.clear_surfaces()
 	_status_timer = 0.0
 
 
@@ -504,19 +511,14 @@ func _update_rod_and_line() -> void:
 	var tip: Vector3 = _rod_tip.global_position
 	var dst: Vector3 = _bobber.position
 	var sag := 0.35 if state == "waiting" else (0.04 if state in ["biting", "reeling"] else 0.22)
-	var im := ImmediateMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.95, 0.96, 0.98, 0.78)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+	_line_im.clear_surfaces()
+	_line_im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, _line_mat)
 	for i in 15:
 		var t: float = float(i) / 14.0
 		var pt := tip.lerp(dst, t)
 		pt.y -= sag * 4.0 * t * (1.0 - t)
-		im.surface_add_vertex(pt)
-	im.surface_end()
-	_line_mesh.mesh = im
+		_line_im.surface_add_vertex(pt)
+	_line_im.surface_end()
 
 
 func tick(dt: float) -> void:
