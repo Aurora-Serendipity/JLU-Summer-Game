@@ -228,6 +228,8 @@ func select_midnight():
 		"midnight_gentle":label("温和微恐模式：保留心理压迫与推理，关闭突脸并放宽追逐。",150,853,25)
 		"midnight_back":label("返回校园漫游主标题。",150,853,25)
 	label("独立存档  user://Midnight/    ·    游戏中 Tab 线索手册随时切换强度",151,905,22,Color("6ef2ff"))
+	if can_continue_midnight:
+		label("已解锁结局：%d / 3"%midnight_endings_count,151,940,19,GOLD)
 	hint("↑ ↓","选择",148,992)
 	hint("Enter","确认",326,992)
 	hint("Esc","返回",521,992)

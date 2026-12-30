@@ -1,5 +1,6 @@
 extends Node3D
 signal leaving
+signal return_to_title
 const Bindings=preload("res://ui/bindings.gd")
 const Doors=preload("res://interiors/doors.gd")
 const Steps=[preload("res://sound/tile0.wav"),preload("res://sound/tile1.wav"),
@@ -175,6 +176,10 @@ func _physics_process(dt):
 	notice_time=maxf(0.,notice_time-dt)
 	if indoor_horror:
 		indoor_horror.tick(dt)
+		if indoor_horror.blocks_movement():
+			_run_held=Bindings.held("run")
+			_flight_held=Bindings.held("flight")
+			return
 	if indoor_life:
 		indoor_life.tick(dt)
 		if indoor_life.blocks_movement():

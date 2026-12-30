@@ -5,6 +5,7 @@ const Codex := preload("res://midnight/codex.gd")
 
 var game
 var manager
+var dawn_mode := false
 var sanity := 100.0
 var dread_alpha := 0.0
 var _hb_timer := 0.0
@@ -15,6 +16,7 @@ func setup(g, mgr) -> void:
 	game = g
 	manager = mgr
 	sanity = float(manager.store.data.get("sanity", 100.0))
+	dawn_mode = bool(manager.store.data.get("dawn_broken", false))
 
 	if DisplayServer.get_name() != "headless":
 		_hb_player = AudioStreamPlayer.new()
@@ -22,16 +24,64 @@ func setup(g, mgr) -> void:
 		_hb_player.volume_db = -14.0
 		add_child(_hb_player)
 
-	# Lock climate to autumn midnight (23:47 = 23 + 47/60).
-	game.climate.season = 2
-	game.climate.hour = 23.7833
-	game.climate.weather = 0
-	game.climate.rate = 0.0
-	game.climate.auto_season = false
+	if dawn_mode:
+		set_dawn_mode(true)
+	else:
+		# Lock climate to autumn midnight (23:47 = 23 + 47/60).
+		game.climate.season = 2
+		game.climate.hour = 23.7833
+		game.climate.weather = 0
+		game.climate.rate = 0.0
+		game.climate.auto_season = false
+		game.climate.apply(0.0, true)
+
+
+func set_dawn_mode(enabled: bool) -> void:
+	dawn_mode = enabled
+	if enabled:
+		sanity = 100.0
+		dread_alpha = 0.0
+		if _hb_player:
+			_hb_player.stop()
+		game.climate.season = 2
+		game.climate.hour = 5.75
+		game.climate.weather = 0
+		game.climate.rate = 0.0
+		game.climate.auto_season = false
+	else:
+		game.climate.season = 2
+		game.climate.hour = 23.7833
+		game.climate.weather = 0
+		game.climate.rate = 0.0
+		game.climate.auto_season = false
 	game.climate.apply(0.0, true)
 
 
 func apply_atmosphere(env: Environment, sun: DirectionalLight3D) -> void:
+	if dawn_mode:
+		env.fog_enabled = true
+		env.fog_density = 0.0024
+		env.fog_light_color = Color("ffd8b0")
+		env.fog_light_energy = 0.45
+		env.fog_sky_affect = 0.16
+		env.fog_sun_scatter = 0.18
+
+		env.ambient_light_color = Color("ffe6c9")
+		env.ambient_light_energy = 0.42
+		env.background_energy_multiplier = 0.88
+		env.tonemap_exposure = 1.0
+		env.adjustment_contrast = 1.03
+		env.adjustment_saturation = 1.02
+		env.glow_intensity = 0.34
+		env.glow_hdr_threshold = 1.08
+
+		env.volumetric_fog_enabled = false
+
+		sun.light_color = Color("ffc27a")
+		sun.light_energy = 1.95
+		sun.shadow_enabled = true
+		return
+
 	# Deep moody autumn-fog midnight that keeps flashlight beams legible & dramatic.
 	env.fog_enabled = true
 	env.fog_density = 0.0115
@@ -71,6 +121,10 @@ func adjust_sanity(delta: float) -> void:
 
 
 func tick(dt: float) -> void:
+	if dawn_mode:
+		sanity = 100.0
+		dread_alpha = 0.0
+		return
 	var gentle: bool = bool(manager.store.data.get("gentle_horror", false))
 	var fl_mode: int = manager.tools.flashlight_mode if manager.tools else 1
 	var near_anomaly := false

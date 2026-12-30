@@ -5,6 +5,7 @@ extends Control
 const CN := preload("res://ui/han.ttf")
 const NUM := preload("res://ui/barlowcondensed.ttf")
 const Codex := preload("res://midnight/codex.gd")
+const Story := preload("res://midnight/story.gd")
 
 const PAPER := Color("fff5e8")
 const GOLD := Color("ffcc73")
@@ -83,6 +84,8 @@ func compare_rules(rule_a: String, rule_b: String) -> bool:
 	var is_new: bool = manager.store.resolve_contradiction(String(pair["id"]))
 	if is_new:
 		manager.atmosphere.adjust_sanity(12.0)
+	if manager.has_method("refresh_chapter"):
+		manager.refresh_chapter(true)
 	manager.play_sfx("page_turn", 1.05, -9.0)
 	deduction_ok = true
 	deduction_msg = "推演成功！【%s】%s%s" % [String(pair["title"]), String(pair["truth"]), "（理智 +12）" if is_new else ""]
@@ -228,41 +231,45 @@ func _draw() -> void:
 	var rules: Array = manager.store.data.get("rules_found", [])
 	var pairs: Array = manager.store.data.get("contradictions", [])
 	var specs: Array = manager.store.data.get("anomalies_captured", [])
+	var endings: Array = manager.store.data.get("endings_unlocked", [])
+	var chapter: int = Story.evaluate_chapter(manager.store.data)
 	var gentle: bool = bool(manager.store.data.get("gentle_horror", false))
 	draw_line(Vector2(170, 928), Vector2(1750, 928), Color(PAPER, 0.12), 1.0)
-	_txt(Vector2(176, 968), "第一章：湖畔迷雾与失踪的校广播频段   ·   当前强度：%s" % ("温和推理模式" if gentle else "完整惊悚体验"), 19, DIM)
-	_txt(Vector2(964, 968), "线索 %d/%d   ·   守则 %d/%d   ·   矛盾推演 %d/%d   ·   幽影影像 %d/%d" % [
+	_txt(Vector2(176, 968), "%s   ·   当前强度：%s" % [Story.chapter_title(chapter), "温和推理模式" if gentle else "完整惊悚体验"], 19, DIM)
+	_txt(Vector2(880, 968), "线索 %d/%d  ·  守则 %d/%d  ·  推演 %d/%d  ·  幽影 %d/%d  ·  结局 %d/3" % [
 		clues.size(), Codex.CLUES.size(),
 		rules.size(), Codex.RULES.size(),
 		pairs.size(), Codex.CONTRADICTIONS.size(),
 		specs.size(), Codex.SPECTRAL_MARKS.size(),
-	], 19, SPECTRAL, CN, HORIZONTAL_ALIGNMENT_RIGHT, 780.0)
+		endings.size(),
+	], 18, SPECTRAL, CN, HORIZONTAL_ALIGNMENT_RIGHT, 864.0)
 
 
 func _draw_clues() -> void:
 	var clues: Array = manager.store.data.get("clues", [])
 	var keys: Array = Codex.CLUES.keys()
 	var gap_x := 22.0
-	var gap_y := 18.0
+	var gap_y := 12.0
 	var cw: float = (1576.0 - gap_x) * 0.5
-	var ch := 124.0
+	var ch := 86.0
 	for i in keys.size():
 		var cid: String = String(keys[i])
 		var meta: Dictionary = Codex.CLUES[cid]
 		var found: bool = clues.has(cid)
 		var col: int = i % 2
 		var row: int = i / 2
-		var r := Rect2(172 + col * (cw + gap_x), 214 + row * (ch + gap_y), cw, ch)
-		_box(r, CARD if found else Color(0.04, 0.045, 0.07, 0.72), Color(SPECTRAL, 0.45) if found else Color(PAPER, 0.10), 12)
-		var badge_col := VIOLET if String(meta["source"]).begins_with("UV") else (GOLD if String(meta["source"]).begins_with("收音机") else SPECTRAL)
-		_box(Rect2(r.position.x + 18, r.position.y + 18, 178, 28), Color(badge_col, 0.25 if found else 0.10), Color.TRANSPARENT, 6)
-		_txt(Vector2(r.position.x + 26, r.position.y + 38), String(meta["source"]), 15, badge_col if found else DIM)
+		var r := Rect2(172 + col * (cw + gap_x), 210 + row * (ch + gap_y), cw, ch)
+		_box(r, CARD if found else Color(0.04, 0.045, 0.07, 0.72), Color(SPECTRAL, 0.45) if found else Color(PAPER, 0.10), 10)
+		var src_str: String = String(meta["source"])
+		var badge_col := VIOLET if src_str.begins_with("UV") else (GOLD if src_str.begins_with("收音机") else (Color("ff9292") if src_str.begins_with("室内") else SPECTRAL))
+		_box(Rect2(r.position.x + 14, r.position.y + 11, 178, 24), Color(badge_col, 0.24 if found else 0.10), Color.TRANSPARENT, 6)
+		_txt(Vector2(r.position.x + 22, r.position.y + 28), src_str, 13, badge_col if found else DIM)
 		if found:
-			_txt(Vector2(r.position.x + 210, r.position.y + 40), String(meta["title"]), 22, PAPER)
-			draw_multiline_string(CN, Vector2(r.position.x + 18, r.position.y + 78), String(meta["summary"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 36.0, 17, 2, Color("ced8de"))
+			_txt(Vector2(r.position.x + 204, r.position.y + 30), String(meta["title"]), 19, PAPER)
+			draw_multiline_string(CN, Vector2(r.position.x + 14, r.position.y + 56), String(meta["summary"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28.0, 15, 2, Color("ced8de"))
 		else:
-			_txt(Vector2(r.position.x + 210, r.position.y + 40), "未调查线索  ·  ???", 21, DIM)
-			_txt(Vector2(r.position.x + 18, r.position.y + 82), "使用对应工具在校园内探索收集。", 16, Color("6c7985"))
+			_txt(Vector2(r.position.x + 204, r.position.y + 30), "未调查线索  ·  ???", 18, DIM)
+			_txt(Vector2(r.position.x + 14, r.position.y + 62), "使用对应工具或进入室内场景探索收集。", 14, Color("6c7985"))
 
 
 func _draw_deduction() -> void:
@@ -276,23 +283,31 @@ func _draw_deduction() -> void:
 		_txt(Vector2(empty_r.position.x + 28, empty_r.position.y + 72), "尚未收集到任何守则。", 22, DIM)
 		_txt(Vector2(empty_r.position.x + 28, empty_r.position.y + 112), "提示：使用 UV 手电查看鼎新广场、北清湖岸；开启 FM 收音机调至 94.7 / 101.3 / 106.5。", 18, SPECTRAL)
 	else:
+		var step_y: float = minf(74.0, 560.0 / maxf(1.0, float(rules.size())))
+		var card_h: float = step_y - 8.0
+		var compact: bool = card_h < 56.0
 		for i in rules.size():
 			var rid: String = String(rules[i])
 			if not Codex.RULES.has(rid):
 				continue
 			var meta: Dictionary = Codex.RULES[rid]
-			var r := Rect2(172, 252 + i * 84, 910, 74)
+			var r := Rect2(172, 250 + i * step_y, 910, card_h)
 			var hit_id := "rule_" + rid
 			_hits[hit_id] = r
 			var is_a := sel_a == rid
 			var is_b := sel_b == rid
 			var hot := hover_id == hit_id
 			var border := CRIMSON if is_a else (GOLD if is_b else Color(PAPER, 0.14))
-			_box(r, CARD_HOT if (hot or is_a or is_b) else CARD, border, 12)
-			_box(Rect2(r.position.x + 16, r.position.y + 18, 86, 36), CRIMSON if is_a else (GOLD if is_b else Color("2b3348")), Color.TRANSPARENT, 8)
-			_txt(Vector2(r.position.x + 16, r.position.y + 42), String(meta["code"]), 16, INK if is_b else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, 86.0)
-			_txt(Vector2(r.position.x + 120, r.position.y + 30), String(meta["source"]), 15, DIM)
-			_txt(Vector2(r.position.x + 120, r.position.y + 56), String(meta["text"]), 18, PAPER)
+			_box(r, CARD_HOT if (hot or is_a or is_b) else CARD, border, 10)
+			var badge_h: float = minf(34.0, card_h - 14.0)
+			var badge_y: float = r.position.y + (card_h - badge_h) * 0.5
+			_box(Rect2(r.position.x + 14, badge_y, 82, badge_h), CRIMSON if is_a else (GOLD if is_b else Color("2b3348")), Color.TRANSPARENT, 7)
+			_txt(Vector2(r.position.x + 14, badge_y + badge_h * 0.68), String(meta["code"]), 14 if compact else 16, INK if is_b else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, 82.0)
+			if compact:
+				_txt(Vector2(r.position.x + 112, r.position.y + card_h * 0.64), "%s  ·  %s" % [String(meta["source"]), String(meta["text"])], 15, PAPER)
+			else:
+				_txt(Vector2(r.position.x + 114, r.position.y + 24), String(meta["source"]), 14, DIM)
+				_txt(Vector2(r.position.x + 114, r.position.y + card_h - 14), String(meta["text"]), 16, PAPER)
 
 	# Compare button & status
 	var cmp_r := Rect2(172, 842, 240, 56)

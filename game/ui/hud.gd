@@ -195,18 +195,20 @@ func _draw():
 	var climate=game.climate
 	if climate:
 		var mins:=floori(climate.hour*60.+.00001)%1440
-		var season:String="秋" if game.midnight else ["春","夏","秋","冬"][climate.season]
-		var weather:String="雾" if game.midnight else ["晴","雨","雪"][climate.weather]
-		var ink:Color=Color("e05858") if game.midnight else [Color("ffb7b1"),MINT,SUN,Color("bde6ff")][climate.season]
+		var midnight_dark:bool=game.midnight!=null and not game.midnight.atmosphere.dawn_mode
+		var midnight_dawn:bool=game.midnight!=null and game.midnight.atmosphere.dawn_mode
+		var season:String="秋" if (midnight_dark or midnight_dawn) else ["春","夏","秋","冬"][climate.season]
+		var weather:String="雾" if midnight_dark else ("晨" if midnight_dawn else ["晴","雨","雪"][climate.weather])
+		var ink:Color=Color("e05858") if midnight_dark else (SUN if midnight_dawn else [Color("ffb7b1"),MINT,SUN,Color("bde6ff")][climate.season])
 		box(Vector2(right-229,46),Vector2(235,51),GLASS,24)
 		draw_circle(Vector2(right-203,72),5.,ink,true,-1.,true)
 		txt(Vector2(right-185,81),season+"  ·  "+weather,CN,22,PAPER,0,false)
 		draw_line(Vector2(right-99,61),Vector2(right-99,83),Color(1,1,1,.42),1.2)
-		txt(Vector2(right-17,82),"23:47" if game.midnight else "%02d:%02d"%[mins/60,mins%60],NUM,31,PAPER,2,false)
+		txt(Vector2(right-17,82),"23:47" if midnight_dark else "%02d:%02d"%[mins/60,mins%60],NUM,31,PAPER,2,false)
 	if game.midnight:
 		var loc_m=zones[zone] if zone>=0 else [0,0,"中心校区","South Campus"]
 		txt(Vector2(right,h-100.),loc_m[3],SCRIPT,67,Color(PAPER,.92),2)
-		txt(Vector2(right,h-56.),"吉林大学    /    "+loc_m[2],CN,24,Color("e05858",.95),2)
+		txt(Vector2(right,h-56.),"吉林大学    /    "+loc_m[2],CN,24,SUN if game.midnight.atmosphere.dawn_mode else Color("e05858",.95),2)
 		if game.message_time>0 and not game.midnight.tools.camera_open:
 			var m_w:float=CN.get_string_size(game.message,0,-1,20).x
 			box(Vector2(w*.5-m_w*.5-22,h-104),Vector2(m_w+44.,42),Color(.024,.032,.054,.84),20)

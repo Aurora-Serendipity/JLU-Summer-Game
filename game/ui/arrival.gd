@@ -45,6 +45,7 @@ func _ready():
 	menu.prefs=prefs
 	menu.can_continue=_has_campaign_save()
 	menu.can_continue_midnight=_has_midnight_save()
+	menu.midnight_endings_count=_midnight_endings_count()
 	menu.accepted.connect(_activate)
 	menu.changed.connect(_apply)
 	layer.add_child(menu)
@@ -62,6 +63,11 @@ func _has_midnight_save()->bool:
 	var st:=MidnightStore.new()
 	st.setup()
 	return st.has_save()
+
+func _midnight_endings_count()->int:
+	var st:=MidnightStore.new()
+	st.setup()
+	return (st.data.get("endings_unlocked",[]) as Array).size()
 
 func _apply():
 	prefs.apply_to_window(get_window())
@@ -172,7 +178,7 @@ func _title():
 	game=null
 	room=null
 	menu.destination=""
-	menu.open_title(_has_campaign_save(),_has_midnight_save())
+	menu.open_title(_has_campaign_save(),_has_midnight_save(),_midnight_endings_count())
 	await get_tree().process_frame
 	get_tree().paused=false
 	if closing:return
@@ -282,6 +288,7 @@ func _load_campus():
 		await get_tree().process_frame
 	if closing:return
 	game.entering.connect(_enter)
+	if game.midnight:game.midnight.return_to_title_requested.connect(_title)
 	var restore_room:bool=session!=null and visit.is_empty() and session.d.inside!=""
 	if session:
 		game.trip=load("res://after/ride.gd").new()
@@ -425,6 +432,7 @@ func _enter(title:String,restoring:=false):
 	room.session=session
 	room.process_mode=Node.PROCESS_MODE_PAUSABLE
 	room.leaving.connect(_leave)
+	room.return_to_title.connect(_title)
 	add_child(room)
 	if session:
 		if restoring:

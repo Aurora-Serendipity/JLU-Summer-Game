@@ -7,6 +7,9 @@ extends Node3D
 
 const Store := preload("res://midnight/store.gd")
 const Codex := preload("res://midnight/codex.gd")
+const Story := preload("res://midnight/story.gd")
+const Stalker := preload("res://midnight/stalker.gd")
+const EndingUI := preload("res://midnight/ending.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const CN := preload("res://ui/han.ttf")
 const NUM := preload("res://ui/barlowcondensed.ttf")
@@ -66,11 +69,14 @@ const ANOMALY_NAMES := {
 
 var room
 var store = Store.new()
+var stalker
+var ending_ui
 var overlay := Control.new()
 var _spot := SpotLight3D.new()
 var flashlight_mode := 1  # 0=off, 1=warm, 2=UV
 var _click_player: AudioStreamPlayer
 var _chime_player: AudioStreamPlayer
+var _radio_amb_player: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
 
 # Indoor evidence marker
@@ -125,10 +131,33 @@ func setup(r, canvas_layer: CanvasLayer) -> void:
 		_chime_player.volume_db = -10.0
 		add_child(_chime_player)
 
+		if room_id == "radio_studio":
+			_radio_amb_player = AudioStreamPlayer.new()
+			var r_stream := preload("res://sound/radio_broadcast_947.ogg") as AudioStreamOggVorbis
+			if r_stream:
+				r_stream.loop = true
+			_radio_amb_player.stream = r_stream
+			_radio_amb_player.volume_db = -20.0
+			add_child(_radio_amb_player)
+			_radio_amb_player.play()
+
+	stalker = Stalker.new()
+	add_child(stalker)
+	stalker.setup(store)
+
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(_draw_overlay)
 	canvas_layer.add_child(overlay)
+
+	ending_ui = EndingUI.new()
+	ending_ui.choice_made.connect(_on_ending_chosen)
+	ending_ui.continue_roam.connect(_on_ending_continue_roam)
+	ending_ui.replay_requested.connect(func(): ending_ui.open_choice(store.data))
+	ending_ui.return_to_title.connect(func(): room.return_to_title.emit())
+	canvas_layer.add_child(ending_ui)
+
+	store.set_chapter(Story.evaluate_chapter(store.data))
 
 	if ROOM_EVIDENCE.has(room_id):
 		_build_evidence_marker(ROOM_EVIDENCE[room_id])
@@ -230,17 +259,52 @@ func nearby_evidence() -> String:
 	return ""
 
 
+func open_resonator_choice() -> void:
+	if stalker != null and stalker.active:
+		stalker.stop_chase(true)
+	ending_ui.open_choice(store.data)
+
+
+func _on_ending_chosen(ending_id: String) -> void:
+	if stalker != null and stalker.active:
+		stalker.stop_chase(true)
+	store.unlock_ending(ending_id)
+	ending_ui.open_ending(ending_id, store.data)
+
+
+func _on_ending_continue_roam() -> void:
+	if room != null and not room.checking and room.get_window().has_focus():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func inspect_evidence() -> bool:
 	var room_id: String = nearby_evidence()
 	if room_id == "":
 		return false
 	var spec: Dictionary = ROOM_EVIDENCE[room_id]
+	var already_had: bool = (store.data.get("clues", []) as Array).has(String(spec["clue"]))
+	if room_id == "lab_b1" and already_had and (stalker == null or not stalker.active):
+		open_resonator_choice()
+		return true
+
 	store.add_clue(String(spec["clue"]))
 	store.add_rule(String(spec["rule"]))
 	_ev_collected = true
 	_play(_chime_player)
-	room.notice = String(spec["toast"])
-	room.notice_time = 3.8
+	store.set_chapter(Story.evaluate_chapter(store.data))
+
+	var encs: Array = store.data.get("encounters_cleared", [])
+	if room_id == "archive_b1" and not encs.has("archive_stalker") and stalker != null and not stalker.active:
+		stalker.start_chase(Vector3(0.0, 0.0, -8.3), Vector3(0.0, 0.0, 7.6), "archive_stalker", true, 3.45, 1.95)
+		room.notice = "书库深处滑轨骤响，黑影逼近！快撤向南门或用手电照射逼退！"
+		room.notice_time = 4.2
+	elif room_id == "lab_b1" and not already_had and not encs.has("lab_climax") and stalker != null and not stalker.active:
+		stalker.start_chase(Vector3(3.6, 0.0, -5.8), Vector3(0.0, 0.0, 5.6), "lab_climax", true, 3.55, 2.0)
+		room.notice = "共振台启动瞬间，黑影从仪器后现身！甩开或照射逼退后再次按 E 抉择结局！"
+		room.notice_time = 4.5
+	else:
+		room.notice = String(spec["toast"])
+		room.notice_time = 3.8
 	return true
 
 
@@ -436,9 +500,10 @@ func _roll_next_loop() -> void:
 		loop_cleared = true
 		store.set_loop_cleared(true)
 		store.add_clue("clue_loop_cleared")
+		store.set_chapter(Story.evaluate_chapter(store.data))
 		_apply_anomaly("none")
 		_play(_chime_player)
-		room.notice = "23:47 异常循环已突破！（4/4）可从南门或按 M 返回校园"
+		room.notice = "第四章开启：前往唐敖庆地下室揭开清湖回响真相（4/4）"
 		room.notice_time = 5.0
 		return
 	if _rng.randf() < 0.35:
@@ -489,11 +554,17 @@ func _evaluate_loop_choice(went_north: bool) -> void:
 		_roll_next_loop()
 
 
+func blocks_movement() -> bool:
+	return ending_ui != null and ending_ui.visible
+
+
 func handles_escape() -> bool:
-	return false
+	return ending_ui != null and ending_ui.visible
 
 
 func handle_input(e: InputEvent) -> bool:
+	if ending_ui != null and ending_ui.visible:
+		return ending_ui.handle_input(e)
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k: Key = e.physical_keycode if e.physical_keycode else e.keycode
 		if k == KEY_1 or k == KEY_F:
@@ -518,6 +589,12 @@ func tick(dt: float) -> void:
 		if _shadow_group and active_anomaly == "shadow_figure":
 			var d: float = room.avatar.position.distance_to(_shadow_group.position)
 			_shadow_group.visible = d > 4.2
+			var encs_l: Array = store.data.get("encounters_cleared", [])
+			if d <= 6.2 and not encs_l.has("loop_jumpscare") and stalker != null:
+				store.record_encounter("loop_jumpscare")
+				var did_scare: bool = stalker.trigger_jumpscare("loop_corridor")
+				room.notice = "走廊灯骤灭，黑影擦身掠过！" if did_scare else "黑影悄然散去，空气骤然转凉……"
+				room.notice_time = 3.2
 
 		_reset_cd = maxf(0.0, _reset_cd - dt)
 		if _reset_cd <= 0.0 and not loop_cleared:
@@ -529,11 +606,49 @@ func tick(dt: float) -> void:
 			elif _passed_mid and pz > 14.5:
 				_evaluate_loop_choice(false)
 
+		var encs_p: Array = store.data.get("encounters_cleared", [])
+		if loop_progress == 2 and not encs_p.has("loop_jumpscare") and stalker != null:
+			store.record_encounter("loop_jumpscare")
+			var did_scare2: bool = stalker.trigger_jumpscare("loop_corridor")
+			room.notice = "走廊灯骤灭，黑影擦身掠过！" if did_scare2 else "黑影悄然散去，空气骤然转凉……"
+			room.notice_time = 3.2
+
+	if stalker != null:
+		var ev: Dictionary = stalker.tick(dt, room.avatar.position, room.cam, flashlight_mode)
+		if not ev.is_empty():
+			var kind: String = String(ev.get("event", ""))
+			if kind == "stunned":
+				room.notice = "强光逼退了黑影！快撤向出口！"
+				room.notice_time = 2.6
+			elif kind == "escaped":
+				var enc_id: String = String(ev.get("encounter", ""))
+				if enc_id == "lab_climax":
+					room.notice = "黑影暂退！返回声学共振控制台按 E 做出终局抉择。"
+				else:
+					room.notice = "成功甩开了走廊黑影！"
+				room.notice_time = 3.4
+				store.set_chapter(Story.evaluate_chapter(store.data))
+			elif kind == "caught":
+				var did_sc: bool = bool(ev.get("jumpscare", false))
+				var safe_pt: Vector3 = room.exits[0] if not room.exits.is_empty() else Vector3(0, 0, 5)
+				room.avatar.position = Vector3(safe_pt.x, 0.0, safe_pt.z)
+				room.cam.position = Vector3(safe_pt.x, room.EYE, safe_pt.z)
+				room.avatar.reset_physics_interpolation()
+				room.cam.reset_physics_interpolation()
+				room.notice = "被黑影追上！你仓皇逃回了出口附近。" if did_sc else "黑影擦身消散，你退回了出口附近。"
+				room.notice_time = 3.6
+				store.set_chapter(Story.evaluate_chapter(store.data))
+
 	if overlay.visible:
 		overlay.queue_redraw()
 
 
 func _draw_overlay() -> void:
+	if stalker != null:
+		stalker.draw_overlay(overlay)
+	if (ending_ui != null and ending_ui.visible) or (stalker != null and stalker.jumpscare_timer > 0.0):
+		return
+
 	var w: float = overlay.size.x
 	var h: float = overlay.size.y
 	var sb := StyleBoxFlat.new()
@@ -570,11 +685,13 @@ func _draw_overlay() -> void:
 	var ev_id: String = nearby_evidence()
 	if ev_id != "":
 		var prompt_txt: String = "E  " + String(ROOM_EVIDENCE[ev_id]["title"])
+		if ev_id == "lab_b1" and (store.data.get("clues", []) as Array).has("clue_lab_resonator") and (stalker == null or not stalker.active):
+			prompt_txt = "E  启动声学共振控制台（终局抉择）"
 		var pw: float = CN.get_string_size(prompt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 46.0
 		var pr := Rect2(w * 0.5 - pw * 0.5, h - 150.0, pw, 48.0)
-		sb.border_color = SPECTRAL
+		sb.border_color = GOLD if prompt_txt.contains("终局抉择") else SPECTRAL
 		overlay.draw_style_box(sb, pr)
-		overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 32.0), prompt_txt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, SPECTRAL)
+		overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 32.0), prompt_txt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, GOLD if prompt_txt.contains("终局抉择") else SPECTRAL)
 	elif room.at_door():
 		var pr2 := Rect2(w * 0.5 - 110.0, h - 150.0, 220.0, 48.0)
 		sb.border_color = GOLD

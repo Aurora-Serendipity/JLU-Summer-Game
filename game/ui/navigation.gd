@@ -31,6 +31,7 @@ var after:=false
 var midnight:=false
 var can_continue:=false
 var can_continue_midnight:=false
+var midnight_endings_count:=0
 var midnight_hover:=false
 var launch:="start"
 var confirmation:=""
@@ -45,10 +46,11 @@ func after_allowed()->bool:
 func locked()->bool:
 	return page=="home" and not paused and not _after_allowed
 
-func open_title(saved:bool,midnight_saved:=false):
+func open_title(saved:bool,midnight_saved:=false,midnight_endings:=0):
 	cancel_listen()
 	can_continue=_after_allowed and saved
 	can_continue_midnight=midnight_saved
+	midnight_endings_count=midnight_endings
 	midnight_hover=false
 	after=false
 	midnight=false

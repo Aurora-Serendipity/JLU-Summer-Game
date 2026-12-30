@@ -25,6 +25,9 @@ static func _defaults() -> Dictionary:
 		"rooms_visited": [],
 		"anomalies_seen": [],
 		"loop_cleared": false,
+		"endings_unlocked": [],
+		"encounters_cleared": [],
+		"dawn_broken": false,
 		"ending": "",
 		"player_pos": [6.0, 248.0],
 		"player_yaw": 0.0,
@@ -65,7 +68,7 @@ func _merge_valid(parsed: Dictionary) -> void:
 	if parsed.get("player_pos") is Array and (parsed["player_pos"] as Array).size() >= 2:
 		var pp: Array = parsed["player_pos"]
 		data["player_pos"] = [float(pp[0]), float(pp[1])]
-	for key in ["clues", "rules_found", "contradictions", "anomalies_captured", "frequencies_tuned", "rooms_visited", "anomalies_seen"]:
+	for key in ["clues", "rules_found", "contradictions", "anomalies_captured", "frequencies_tuned", "rooms_visited", "anomalies_seen", "endings_unlocked", "encounters_cleared"]:
 		if parsed.get(key) is Array:
 			var arr: Array = []
 			for item in parsed[key]:
@@ -74,6 +77,7 @@ func _merge_valid(parsed: Dictionary) -> void:
 					arr.append(s)
 			data[key] = arr
 	data["loop_cleared"] = bool(parsed.get("loop_cleared", false))
+	data["dawn_broken"] = bool(parsed.get("dawn_broken", false))
 
 
 func has_save() -> bool:
@@ -171,3 +175,27 @@ func record_anomaly_seen(id: String) -> bool:
 func set_loop_cleared(ok: bool) -> void:
 	data["loop_cleared"] = ok
 	save()
+
+
+func set_chapter(ch: int) -> bool:
+	var target: int = clampi(ch, 1, 4)
+	if target <= int(data.get("chapter", 1)):
+		return false
+	data["chapter"] = target
+	save()
+	return true
+
+
+func record_encounter(id: String) -> bool:
+	return _add_unique("encounters_cleared", id)
+
+
+func unlock_ending(ending_id: String) -> bool:
+	data["ending"] = ending_id
+	var arr: Array = data.get("endings_unlocked", [])
+	if ending_id != "" and not arr.has(ending_id):
+		arr.append(ending_id)
+	data["endings_unlocked"] = arr
+	data["dawn_broken"] = (ending_id == "true_dawn")
+	save()
+	return true
