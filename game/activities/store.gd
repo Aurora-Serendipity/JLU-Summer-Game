@@ -10,11 +10,15 @@ var data: Dictionary = _defaults()
 
 static func _defaults() -> Dictionary:
 	return {
-		"version": 1,
+		"version": 2,
 		"races": {},
 		"fish": {},
 		"swans": {"fed": 0},
 		"tour": {"visited": []},
+		"indoor": {"meals": 0, "study_min": 0, "study_count": 0, "piano_notes": 0, "piano_songs": 0, "study_reward_day": -1},
+		"court": {"best": 0, "made": 0, "games": 0},
+		"air": {"paper_best": 0.0, "paper_throws": 0, "glider_best": 0.0, "glider_flights": 0},
+		"buff": {"name": "", "until": 0.0},
 	}
 
 
@@ -55,6 +59,37 @@ func _merge_valid(parsed: Dictionary) -> void:
 			if not visited.has(idx):
 				visited.append(idx)
 		data["tour"] = {"visited": visited}
+	if parsed.get("indoor") is Dictionary:
+		var ind: Dictionary = parsed["indoor"]
+		data["indoor"] = {
+			"meals": maxi(0, int(ind.get("meals", 0))),
+			"study_min": maxi(0, int(ind.get("study_min", 0))),
+			"study_count": maxi(0, int(ind.get("study_count", 0))),
+			"piano_notes": maxi(0, int(ind.get("piano_notes", 0))),
+			"piano_songs": maxi(0, int(ind.get("piano_songs", 0))),
+			"study_reward_day": int(ind.get("study_reward_day", -1)),
+		}
+	if parsed.get("court") is Dictionary:
+		var ct: Dictionary = parsed["court"]
+		data["court"] = {
+			"best": maxi(0, int(ct.get("best", 0))),
+			"made": maxi(0, int(ct.get("made", 0))),
+			"games": maxi(0, int(ct.get("games", 0))),
+		}
+	if parsed.get("air") is Dictionary:
+		var ar: Dictionary = parsed["air"]
+		data["air"] = {
+			"paper_best": maxf(0.0, float(ar.get("paper_best", 0.0))),
+			"paper_throws": maxi(0, int(ar.get("paper_throws", 0))),
+			"glider_best": maxf(0.0, float(ar.get("glider_best", 0.0))),
+			"glider_flights": maxi(0, int(ar.get("glider_flights", 0))),
+		}
+	if parsed.get("buff") is Dictionary:
+		var bf: Dictionary = parsed["buff"]
+		data["buff"] = {
+			"name": String(bf.get("name", "")),
+			"until": float(bf.get("until", 0.0)),
+		}
 
 
 func save() -> bool:
@@ -171,3 +206,90 @@ func total_medals() -> int:
 		if races[id] is Dictionary and int(races[id].get("medal", 0)) > 0:
 			total += 1
 	return total
+
+
+# --- Phase 2: Indoor buffs, study, piano, basketball & air sports ---
+
+func set_meal_buff(dish_name: String, duration_sec := 120.0) -> void:
+	var now: float = Time.get_unix_time_from_system()
+	data["buff"] = {"name": dish_name, "until": now + duration_sec}
+	save()
+
+
+func buff_remaining() -> float:
+	var bf: Dictionary = data.get("buff", {})
+	var until: float = float(bf.get("until", 0.0))
+	return maxf(0.0, until - Time.get_unix_time_from_system())
+
+
+func buff_label() -> String:
+	var bf: Dictionary = data.get("buff", {})
+	return String(bf.get("name", ""))
+
+
+func speed_multiplier() -> float:
+	return 1.15 if buff_remaining() > 0.0 else 1.0
+
+
+func record_meal(dish_name: String, duration_sec := 120.0) -> int:
+	var ind: Dictionary = data["indoor"]
+	var meals: int = int(ind.get("meals", 0)) + 1
+	ind["meals"] = meals
+	var now: float = Time.get_unix_time_from_system()
+	data["buff"] = {"name": dish_name, "until": now + duration_sec}
+	save()
+	return meals
+
+
+func record_study(minutes: int, campaign_day := -1) -> Dictionary:
+	var ind: Dictionary = data["indoor"]
+	ind["study_min"] = int(ind.get("study_min", 0)) + maxi(0, minutes)
+	ind["study_count"] = int(ind.get("study_count", 0)) + 1
+	var rewarded := false
+	if campaign_day >= 0 and int(ind.get("study_reward_day", -1)) != campaign_day:
+		ind["study_reward_day"] = campaign_day
+		rewarded = true
+	save()
+	return {"total_min": int(ind["study_min"]), "count": int(ind["study_count"]), "rewarded": rewarded}
+
+
+func record_piano_note() -> void:
+	var ind: Dictionary = data["indoor"]
+	ind["piano_notes"] = int(ind.get("piano_notes", 0)) + 1
+
+
+func record_piano_song() -> void:
+	var ind: Dictionary = data["indoor"]
+	ind["piano_songs"] = int(ind.get("piano_songs", 0)) + 1
+	save()
+
+
+func record_hoops(score: int, made: int) -> Dictionary:
+	var ct: Dictionary = data["court"]
+	var prev_best: int = int(ct.get("best", 0))
+	var is_pb: bool = score > prev_best
+	ct["best"] = score if is_pb else prev_best
+	ct["made"] = int(ct.get("made", 0)) + maxi(0, made)
+	ct["games"] = int(ct.get("games", 0)) + 1
+	save()
+	return {"is_pb": is_pb, "best": int(ct["best"]), "games": int(ct["games"])}
+
+
+func record_paper_flight(dist_m: float) -> Dictionary:
+	var ar: Dictionary = data["air"]
+	var prev_best: float = float(ar.get("paper_best", 0.0))
+	var is_pb: bool = dist_m > prev_best
+	ar["paper_best"] = dist_m if is_pb else prev_best
+	ar["paper_throws"] = int(ar.get("paper_throws", 0)) + 1
+	save()
+	return {"is_pb": is_pb, "best": float(ar["paper_best"]), "throws": int(ar["paper_throws"])}
+
+
+func record_glider_flight(dist_m: float) -> Dictionary:
+	var ar: Dictionary = data["air"]
+	var prev_best: float = float(ar.get("glider_best", 0.0))
+	var is_pb: bool = dist_m > prev_best
+	ar["glider_best"] = dist_m if is_pb else prev_best
+	ar["glider_flights"] = int(ar.get("glider_flights", 0)) + 1
+	save()
+	return {"is_pb": is_pb, "best": float(ar["glider_best"]), "flights": int(ar["glider_flights"])}

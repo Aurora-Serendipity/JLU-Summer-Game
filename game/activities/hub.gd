@@ -9,6 +9,9 @@ const Mail := preload("res://ui/folio/letters.gd")
 const Races := preload("res://activities/races.gd")
 const Tour := preload("res://activities/tour.gd")
 const Lake := preload("res://activities/lake_life.gd")
+const Court := preload("res://activities/court_game.gd")
+const Air := preload("res://activities/air_sports.gd")
+const Doors := preload("res://interiors/doors.gd")
 
 const PAPER := Color("fffaf0")
 const GOLD := Color("ffcc73")
@@ -19,7 +22,7 @@ const GLASS := Color(0.032, 0.068, 0.088, 0.94)
 const CARD := Color(0.065, 0.125, 0.155, 0.92)
 const CARD_HOT := Color(0.11, 0.21, 0.24, 0.96)
 const FRAME := Vector2(1920, 1080)
-const TABS := ["竞速挑战", "鱼类图鉴", "巡礼与旧照"]
+const TABS := ["竞速挑战", "鱼类图鉴", "球场与滑翔", "巡礼与旧照"]
 
 var game
 var manager
@@ -75,6 +78,8 @@ func _item_count() -> int:
 		return Races.COURSES.size()
 	if tab == 1:
 		return Lake.SPOTS.size()
+	if tab == 2:
+		return Court.COURTS.size() + 1 + Air.GLIDER_SITES.size()
 	return Tour.STOPS.size() + Mail.LETTERS.size()
 
 
@@ -115,6 +120,42 @@ func _activate(action: String) -> void:
 		close(false)
 		manager.tour.start(start_idx)
 		return
+	if action.begins_with("court_"):
+		var c_idx: int = int(action.substr(6))
+		var ct: Dictionary = Court.COURTS[c_idx]
+		close(false)
+		if not game.session:
+			var s2: Vector2 = ct["stand"]
+			var h2: Vector2 = ct["hoop"]
+			game.travel_to(s2, atan2(-(h2.x - s2.x), -(s2.y - h2.y)))
+		manager.court_game.start_game(c_idx)
+		return
+	if action == "paper_plane":
+		close(false)
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		manager.air_sports.throw_paper_plane()
+		return
+	if action.begins_with("glider_"):
+		var g_idx: int = int(action.substr(7))
+		close(false)
+		manager.air_sports.start_glider(g_idx)
+		return
+	if action.begins_with("door_"):
+		var title: String = action.substr(5)
+		close(false)
+		var site: Array = Doors.SITES[title]
+		if game.session:
+			game.session.d.target = Doors.threshold(site)
+			game.session.d.destination = title
+			game.session.changed()
+			game.inform("已在地图标路  ·  " + title)
+		else:
+			game.travel_to(Doors.threshold(site), deg_to_rad(float(site[4])))
+			game.inform("已到达%s门前（按 E 进入）" % title)
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
 	if action.begins_with("cmp_"):
 		var letter_idx: int = int(action.substr(4))
 		close(false)
@@ -146,6 +187,13 @@ func handle_input(e: InputEvent) -> bool:
 				_activate("race_" + String(Races.COURSES[focus_idx]["id"]))
 			elif tab == 1:
 				_activate("pier_%d" % focus_idx)
+			elif tab == 2:
+				if focus_idx < Court.COURTS.size():
+					_activate("court_%d" % focus_idx)
+				elif focus_idx == Court.COURTS.size():
+					_activate("paper_plane")
+				else:
+					_activate("glider_%d" % (focus_idx - Court.COURTS.size() - 1))
 			else:
 				if focus_idx < Tour.STOPS.size():
 					_activate("tour_%d" % focus_idx)
@@ -195,13 +243,13 @@ func _draw() -> void:
 	_txt(Vector2(506, 149), "校园活动中心", 30, PAPER)
 
 	for i in TABS.size():
-		var tr := Rect2(760 + i * 218, 106, 200, 56)
+		var tr := Rect2(710 + i * 212, 106, 196, 56)
 		var id := "tab_%d" % i
 		_hits[id] = tr
 		var active := tab == i
 		var hot := hover_id == id
 		_box(tr, GOLD if active else (CARD_HOT if hot else CARD), Color.TRANSPARENT, 12)
-		_txt(Vector2(tr.position.x, tr.position.y + 37), TABS[i], 23, INK if active else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		_txt(Vector2(tr.position.x, tr.position.y + 37), TABS[i], 22, INK if active else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
 
 	var close_r := Rect2(1590, 106, 156, 56)
 	_hits["close"] = close_r
@@ -213,7 +261,8 @@ func _draw() -> void:
 	match tab:
 		0: _draw_races()
 		1: _draw_fish_and_swans()
-		2: _draw_tour_and_compare()
+		2: _draw_sports_and_campus()
+		3: _draw_tour_and_compare()
 
 	draw_line(Vector2(170, 928), Vector2(1750, 928), Color(PAPER, 0.12), 1.0)
 	_txt(Vector2(176, 968), "Tab 切换分页    ·    ↑ ↓ 选择    ·    Enter 启动    ·    竞速中 R 重跑 / 退格放弃", 19, DIM)
@@ -306,6 +355,75 @@ func _draw_fish_and_swans() -> void:
 		_box(pr, CARD_HOT if hot else CARD, MINT if hot else Color(MINT, 0.28), 14)
 		_txt(Vector2(pr.position.x + 22, pr.position.y + 42), String(spot["name"]), 24, PAPER)
 		_txt(Vector2(pr.position.x + 22, pr.position.y + 74), "地图标路" if game.session else "直接前往", 18, MINT)
+
+
+func _draw_sports_and_campus() -> void:
+	var ct_data: Dictionary = manager.store.data["court"]
+	var air_data: Dictionary = manager.store.data["air"]
+	var ind_data: Dictionary = manager.store.data["indoor"]
+
+	# Left column: Basketball Shootout + Paper Plane & Hang-Glider
+	_txt(Vector2(174, 232), "篮球场定点投篮  ·  最佳 %d 分（累计 %d 球）" % [int(ct_data.get("best", 0)), int(ct_data.get("made", 0))], 23, GOLD)
+	for i in Court.COURTS.size():
+		var c: Dictionary = Court.COURTS[i]
+		var r := Rect2(172 + i * 388, 256, 368, 106)
+		var cid := "court_%d" % i
+		_hits[cid] = r
+		var hot := hover_id == cid or focus_idx == i
+		_box(r, CARD_HOT if hot else CARD, GOLD if hot else Color(GOLD, 0.25), 14)
+		_txt(Vector2(r.position.x + 22, r.position.y + 44), String(c["name"]), 24, PAPER)
+		_txt(Vector2(r.position.x + 22, r.position.y + 80), "60 秒三分/罚球挑战", 18, GOLD)
+
+	_txt(Vector2(174, 412), "空中运动  ·  纸飞机最佳 %.1f m  ·  滑翔翼最佳 %.0f m" % [float(air_data.get("paper_best", 0.0)), float(air_data.get("glider_best", 0.0))], 23, MINT)
+	var paper_r := Rect2(172, 436, 756, 92)
+	_hits["paper_plane"] = paper_r
+	var ph := hover_id == "paper_plane" or focus_idx == Court.COURTS.size()
+	_box(paper_r, CARD_HOT if ph else CARD, MINT if ph else Color(MINT, 0.28), 14)
+	_txt(Vector2(paper_r.position.x + 24, paper_r.position.y + 40), "掷出一架纸飞机  （快捷键 G）", 24, PAPER)
+	_txt(Vector2(paper_r.position.x + 24, paper_r.position.y + 72), "已投掷 %d 次  ·  飞行时按 Tab 切换跟飞镜头" % int(air_data.get("paper_throws", 0)), 18, DIM)
+
+	for i in Air.GLIDER_SITES.size():
+		var gs: Dictionary = Air.GLIDER_SITES[i]
+		var gr := Rect2(172, 550 + i * 116, 756, 98)
+		var gid := "glider_%d" % i
+		_hits[gid] = gr
+		var gh := hover_id == gid or focus_idx == Court.COURTS.size() + 1 + i
+		_box(gr, CARD_HOT if gh else CARD, GOLD if gh else Color(PAPER, 0.16), 14)
+		_txt(Vector2(gr.position.x + 24, gr.position.y + 42), String(gs["name"]), 24, PAPER)
+		_txt(Vector2(gr.position.x + 24, gr.position.y + 74), "起飞高度 %d m  ·  快捷键 Z" % int(gs["agl"]), 18, GOLD)
+		var btn := Rect2(gr.end.x - 166, gr.position.y + 24, 142, 50)
+		_box(btn, GOLD if gh else Color(GOLD, 0.22), Color.TRANSPARENT, 10)
+		_txt(Vector2(btn.position.x, btn.position.y + 33), "起飞滑翔", 20, INK if gh else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, btn.size.x)
+
+	# Right column: Indoor Micro-interactions stats & quick travel
+	_txt(Vector2(990, 232), "校园室内微互动记录", 24, PAPER)
+	var stat_r := Rect2(990, 256, 758, 224)
+	_box(stat_r, CARD, Color(MINT, 0.22), 16)
+	var buff_rem: float = manager.store.buff_remaining()
+	var buff_str := "当前增益：饱腹加速 +15%%（%02d:%02d）" % [int(buff_rem) / 60, int(buff_rem) % 60] if buff_rem > 0.0 else "当前增益：无（进食堂用餐可触发 +15% 移速）"
+	_txt(Vector2(1022, 310), "食堂用餐  %d 次" % int(ind_data.get("meals", 0)), 24, GOLD)
+	_txt(Vector2(1022, 350), buff_str, 19, MINT if buff_rem > 0.0 else DIM)
+	_txt(Vector2(1022, 400), "图书馆自习  %d 分钟（%d 次）" % [int(ind_data.get("study_min", 0)), int(ind_data.get("study_count", 0))], 24, PAPER)
+	_txt(Vector2(1022, 444), "校园钢琴  弹奏 %d 音  ·  完成 %d 首曲目" % [int(ind_data.get("piano_notes", 0)), int(ind_data.get("piano_songs", 0))], 22, GOLD)
+
+	_txt(Vector2(990, 526), "快速前往室内互动点（进门后按 E 互动）", 23, PAPER)
+	var indoor_links: Array = [
+		["湖畔餐厅", "干饭回满体力 + 2 分钟饱腹加速"],
+		["鼎新图书馆", "校园钢琴（可跟弹） · 开放学习桌自习"],
+		["中心图书馆", "求真书苑钢琴 · 沉浸刷题自习"],
+		["敬信楼", "阶梯教室钢琴自由演奏"],
+	]
+	for i in indoor_links.size():
+		var item: Array = indoor_links[i]
+		var title: String = String(item[0])
+		var ir := Rect2(990, 550 + i * 88, 758, 74)
+		var iid := "door_" + title
+		_hits[iid] = ir
+		var ih := hover_id == iid
+		_box(ir, CARD_HOT if ih else CARD, MINT if ih else Color(PAPER, 0.14), 12)
+		_txt(Vector2(ir.position.x + 22, ir.position.y + 34), title, 22, PAPER)
+		_txt(Vector2(ir.position.x + 22, ir.position.y + 60), String(item[1]), 16, DIM)
+		_txt(Vector2(ir.end.x - 140, ir.position.y + 44), "标路" if game.session else "前往门前", 18, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 118.0)
 
 
 func _draw_tour_and_compare() -> void:

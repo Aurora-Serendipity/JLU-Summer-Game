@@ -313,7 +313,8 @@ func _physics_process(dt):
 		request=false
 	match mode:
 		"walk":
-			var wanted=Basis(Vector3.UP,yaw)*Vector3(move.x,0,move.y)*PACE_SPEEDS[pace_tier]
+			var speed_mult: float = activities.speed_multiplier() if activities else 1.0
+			var wanted=Basis(Vector3.UP,yaw)*Vector3(move.x,0,move.y)*PACE_SPEEDS[pace_tier]*speed_mult
 			if tools and tools.aligned():wanted=wanted.limit_length(1.36)
 			walk(wanted,dt)
 			if tools and tools.aligned():heading=yaw

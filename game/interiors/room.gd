@@ -22,6 +22,7 @@ var light=preload("res://interiors/daylight.gd").new()
 var cam:=Camera3D.new()
 var avatar:=CharacterBody3D.new()
 var hud=preload("res://interiors/sign.gd").new()
+var indoor_life=preload("res://activities/indoor_life.gd").new()
 var score:=AudioStreamPlayer.new()
 var foot:=AudioStreamPlayer.new()
 var active:=false
@@ -72,6 +73,8 @@ func _ready():
 	hud.room=self
 	layer.add_child(hud)
 	hud.visible=visit.hud
+	add_child(indoor_life)
+	indoor_life.setup(self,layer)
 	add_child(foot)
 	foot.volume_db=-21.
 	add_child(score)
@@ -101,6 +104,9 @@ func _notification(what):
 
 func _unhandled_input(event):
 	if not active:return
+	if indoor_life and indoor_life.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if Bindings.matches(event,"hud"):
 			hud.visible=not hud.visible
@@ -151,6 +157,12 @@ func cycle_pace():
 func _physics_process(dt):
 	if not active:return
 	notice_time=maxf(0.,notice_time-dt)
+	if indoor_life:
+		indoor_life.tick(dt)
+		if indoor_life.blocks_movement():
+			_run_held=Bindings.held("run")
+			_flight_held=Bindings.held("flight")
+			return
 	var previous:float=visit.hour
 	if session:
 		session.tick(dt)
@@ -181,7 +193,8 @@ func _physics_process(dt):
 	pitch=clampf(pitch-look.y*dt*1.2,-1.44,1.44)
 	var move=Vector3(float(Bindings.held("right"))-float(Bindings.held("left")),0.,
 		float(Bindings.held("backward"))-float(Bindings.held("forward"))).limit_length()
-	walk(move.rotated(Vector3.UP,yaw)*PACE_SPEEDS[pace_tier],dt)
+	var speed_mult:float=indoor_life.speed_multiplier() if indoor_life else 1.
+	walk(move.rotated(Vector3.UP,yaw)*PACE_SPEEDS[pace_tier]*speed_mult,dt)
 
 func _advance_time(dt):
 	var hour:float=visit.hour+dt*visit.rate/60.

@@ -70,6 +70,10 @@ func _input(event):
 		if game.activities.handle_input(event):
 			get_viewport().set_input_as_handled()
 			return
+	if room and room.indoor_life and room.indoor_life.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
+		if room.indoor_life.handle_input(event):
+			get_viewport().set_input_as_handled()
+			return
 	if session and session.panel.handle(event):
 		get_viewport().set_input_as_handled()
 		return

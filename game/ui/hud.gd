@@ -235,6 +235,12 @@ func _draw():
 	box(Vector2(left_edge-hub_width,107),Vector2(hub_width,35),GLASS,16)
 	txt(Vector2(left_edge-14,131),hub_text,CN,18,SUN,2,false)
 	if game.folio.journal.unread:draw_circle(Vector2(edge-5,111),4.5,SUN)
+	if game.activities and game.activities.store.buff_remaining()>0.:
+		var rem:float=game.activities.store.buff_remaining()
+		var buff_txt:="饱腹加速 +15%%  ·  %02d:%02d"%[int(rem)/60,int(rem)%60]
+		var buff_w:float=CN.get_string_size(buff_txt,0,-1,17).x+28.
+		box(Vector2(right+6.-buff_w,152),Vector2(buff_w,32),GLASS,14)
+		txt(Vector2(right-8.,174),buff_txt,CN,17,SUN,2,false)
 	if not game.session and game.folio.journal.unread and game.folio.journal.pages.is_empty() and game.clock<15.:
 		var fade=smoothstep(2.,2.6,game.clock)*(1.-smoothstep(13.,15.,game.clock))
 		var corner=Vector2(right-268.,160.-(1.-fade)*9.)
@@ -272,6 +278,10 @@ func _draw():
 		else:draw_action(Vector2(w*.5,h-156.),"扫码骑行" if s.is_bike else "坐下",s.is_bike)
 	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.lake_life.fishing_active() and game.activities.lake_life.nearby_spot()>=0:
 		draw_action(Vector2(w*.5,h-156.),"栈桥垂钓",false)
+	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.court_game.active and game.activities.court_game.nearby_spot()>=0:
+		draw_action(Vector2(w*.5,h-156.),"定点投篮",true)
+	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.air_sports.glider_active and game.activities.air_sports.nearby_pad()>=0:
+		draw_action(Vector2(w*.5,h-156.),"滑翔翼起飞",true)
 	if game.mode=="scan":scan_card(w,h,game.phase)
 	var tip=""
 	if game.message_time>0:tip=game.message

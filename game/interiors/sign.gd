@@ -28,9 +28,21 @@ func _draw():
 	draw_line(Vector2(91+tw,61),Vector2(91+tw,84),Color(GOLD,.72),1.5)
 	draw_string(CN,Vector2(113+tw,80),detail,0,-1,22,GOLD)
 	if room.session and room.session.phone_open():return
+	if room.indoor_life and room.indoor_life.blocks_movement():return
 	var tip: String = Keys.label("run")+"   "+str(room.PACE_LABELS[room.pace_tier])+"     ·     "+Keys.label("map")+"   返回校园"
 	if room.at_door() and (not room.session or room.session.actions.is_empty()):
 		tip=Keys.label("interact")+" / "+Keys.label("alternate")+"   出门     ·     "+tip
+	elif room.indoor_life:
+		var station_tip: String = room.indoor_life.nearby_prompt()
+		if station_tip!="":
+			tip=Keys.label("interact")+"   "+station_tip+"     ·     "+tip
+	if room.indoor_life and room.indoor_life.store.buff_remaining()>0.:
+		var rem:float=room.indoor_life.store.buff_remaining()
+		var bt:="饱腹加速 +15%%  ·  %02d:%02d"%[int(rem)/60,int(rem)%60]
+		var bw:float=CN.get_string_size(bt,0,-1,19).x+34.
+		var bp:=Vector2(size.x/scale_ui-bw-48.,46.)
+		draw_style_box(style,Rect2(bp,Vector2(bw,42.)))
+		draw_string(CN,bp+Vector2(17,28),bt,0,-1,19,GOLD)
 	var w: float = CN.get_string_size(tip,0,-1,22).x
 	var p: Vector2 = size/scale_ui-Vector2(w+90.,95.)
 	draw_style_box(style,Rect2(p,Vector2(w+42.,50.)))
