@@ -37,6 +37,11 @@ var _gaze:=0.
 var _listener:=Vector3.ZERO
 var _voice:=AudioStreamPlayer3D.new()
 var _fade:=0.
+var _feed_pos:=Vector3.ZERO
+var _feed_timer:=0.
+var _feed_blend:=0.
+var _feed_bird:=-1
+var _feed_offset:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 
 func _ready():
 	var model:=Model.new()
@@ -166,6 +171,32 @@ func greet(player:Vector3,cam:Camera3D)->bool:
 	_voice.play()
 	return true
 
+func can_feed(player:Vector3)->bool:
+	if _fade>.25 or not is_visible_in_tree():return false
+	if player.distance_squared_to(CENTER)>55.*55.:return false
+	for bird in birds:
+		if player.distance_squared_to(bird.position)<=26.*26.:
+			return true
+	return false
+
+func feed(player:Vector3,crumb_pos:Vector3)->bool:
+	if not can_feed(player):return false
+	var best:=0
+	var best_d:=INF
+	for i in birds.size():
+		var d:float=birds[i].position.distance_squared_to(crumb_pos)
+		if d<best_d:
+			best_d=d
+			best=i
+	_feed_bird=best
+	_feed_pos=crumb_pos
+	_feed_timer=6.0
+	if _attention<=0. and DisplayServer.get_name()!="headless":
+		_voice.pitch_scale=1.08-.08*best
+		_voice.position=birds[best].head.global_position
+		_voice.play()
+	return true
+
 func seek(t:float):
 	elapsed=t
 	var cycle:=fposmod(t,PERIOD)
@@ -173,9 +204,17 @@ func seek(t:float):
 		var bird:=birds[i]
 		var p:=journey(t,i)
 		var v:=(journey(t+.12,i)-journey(t-.12,i))/.24
+		var feeding_here: bool = _feed_blend>.001
+		if feeding_here:
+			p+=_feed_offset[i]*_feed_blend
 		bird.position=p
 		var turning:=i==0 and cycle>42.87 and cycle<57.13
-		bird.rotation.y=PI*smoothstep(49.,55.,cycle) if turning else atan2(-v.x,-v.z)
+		var yaw_target: float = PI*smoothstep(49.,55.,cycle) if turning else atan2(-v.x,-v.z)
+		if feeding_here:
+			var to_crumb:=_feed_pos-p
+			if Vector2(to_crumb.x,to_crumb.z).length_squared()>.25:
+				yaw_target=lerp_angle(yaw_target,atan2(-to_crumb.x,-to_crumb.z),_feed_blend*.85)
+		bird.rotation.y=yaw_target
 		var land:=smoothstep(623.42,624.4,-p.z)
 		var moving:=smoothstep(.01,.24,v.length()) if not turning else sin(PI*smoothstep(49.,55.,cycle))
 		var walk:=land*moving
@@ -206,6 +245,9 @@ func seek(t:float):
 			yaw=lerpf(yaw,_gaze,alert)
 		var nod:=pow(maxf(0.,sin(reply*2.7-1.18)),4.)*alert
 		var drink:=pow(maxf(0.,sin(t*.23+1.17*i-.66)),8.)*(1.-land)*(1.-alert)
+		if _feed_blend>.001 and _feed_timer>0.:
+			var nibble:=pow(maxf(0.,sin(t*3.1+float(i)*1.7)),3.)*_feed_blend*(1.-land)
+			drink=maxf(drink,nibble*.92)
 		var bend:=clampf(drink+.29*nod+.055*(1.+sin(.75*t+i)),0.,1.)
 		neck.rotation.y=yaw
 		neck.set_blend_shape_value(0,bend)
@@ -223,10 +265,29 @@ func seek(t:float):
 
 func _process(dt:float):
 	_attention=maxf(0.,_attention-dt)
+	_feed_timer=maxf(0.,_feed_timer-dt)
+	_feed_blend=move_toward(_feed_blend,1. if _feed_timer>0. else 0.,dt*(.75 if _feed_timer>0. else .45))
 	if not visible:return
 	var cam:=get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_squared_to(CENTER)>205.*205.:return
 	if _attention>0.:
 		var local:=birds[_greeted].to_local(_listener)
 		_gaze=clampf(_gaze+clampf(angle_difference(_gaze,atan2(-local.x,-local.z)),-dt,dt),-1.31,1.31)
+	if _feed_blend>.001:
+		var world_parent=get_parent()
+		for i in 2:
+			var base_p:=journey(elapsed+dt,i)
+			var toward:=Vector3(_feed_pos.x-base_p.x,0.,_feed_pos.z-base_p.z)
+			var dist:=toward.length()
+			var want:=Vector3.ZERO
+			if dist>2.2 and _feed_timer>0.:
+				var move_len: float = minf(dist-1.8,6.5) if i==_feed_bird else minf(dist-2.8,4.2)
+				want=toward.normalized()*maxf(0.,move_len)
+			var next_off:Vector3=_feed_offset[i].lerp(want,1.-exp(-dt*1.15))
+			var cand:=base_p+next_off
+			if world_parent.surface(cand)==6:
+				_feed_offset[i]=next_off
+	else:
+		_feed_offset[0]=Vector3.ZERO
+		_feed_offset[1]=Vector3.ZERO
 	seek(elapsed+dt)

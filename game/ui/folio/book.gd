@@ -14,6 +14,9 @@ var chapter:=0
 var detail:=-1
 var hint:=false
 var compared:=false
+var compare_split:=.5
+var compare_drag:=false
+const COMPARE_RECT:=Rect2(1076,361,579,327)
 var previous_mouse:int
 var restore_clock:bool
 var restore_hud:bool
@@ -140,12 +143,30 @@ func _input(e):
 		elif k==KEY_TAB:_act(str(posmod(section+(-1 if e.shift_pressed else 1),3)))
 		elif k==KEY_LEFT:_turn(-1)
 		elif k==KEY_RIGHT:_turn(1)
+		elif k==KEY_BRACKETLEFT and section==0 and chapter<journal.stage and compared:
+			compare_split=clampf(compare_split-.08,.06,.94)
+		elif k==KEY_BRACKETRIGHT and section==0 and chapter<journal.stage and compared:
+			compare_split=clampf(compare_split+.08,.06,.94)
 		elif k in [KEY_ENTER,KEY_KP_ENTER]:
 			if section==0:_act("track" if chapter==journal.stage else "compare")
 			elif section==1:_turn(1)
 			elif journal.complete():_act("save")
 	elif e is InputEventMouse:
 		var local=(e.position-origin())/ratio()
+		if section==0 and chapter<journal.stage and compared:
+			if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+				if e.pressed and COMPARE_RECT.grow(10.).has_point(local):
+					compare_drag=true
+					compare_split=clampf((local.x-COMPARE_RECT.position.x)/COMPARE_RECT.size.x,.06,.94)
+					queue_redraw()
+					return
+				elif not e.pressed and compare_drag:
+					compare_drag=false
+					return
+			elif e is InputEventMouseMotion and compare_drag:
+				compare_split=clampf((local.x-COMPARE_RECT.position.x)/COMPARE_RECT.size.x,.06,.94)
+				queue_redraw()
+				return
 		hover=""
 		for id in hits:
 			if hits[id].has_point(local):hover=id
@@ -270,8 +291,27 @@ func _letters():
 	ink(1026,323,d[0],57,INK,PEN)
 	if done and compared:
 		frame(Rect2(1070,355,591,339))
-		texture_fit(journal.texture(24+chapter),Rect2(1076,361,579,327),true)
-		ink(1070,738,journal.pages[24+chapter],21,MUTE)
+		var r:=COMPARE_RECT
+		var old_tex:Texture2D=negative(chapter)
+		var new_tex:Texture2D=journal.texture(24+chapter)
+		var split_x:float=r.position.x+r.size.x*compare_split
+		if old_tex:
+			var src_w:float=old_tex.get_size().x*compare_split
+			draw_texture_rect_region(old_tex,Rect2(r.position,Vector2(split_x-r.position.x,r.size.y)),Rect2(0,0,src_w,old_tex.get_size().y))
+		if new_tex:
+			var ns:Vector2=new_tex.get_size()
+			var src_x:float=ns.x*compare_split
+			draw_texture_rect_region(new_tex,Rect2(split_x,r.position.y,r.end.x-split_x,r.size.y),Rect2(src_x,0,ns.x-src_x,ns.y))
+		draw_line(Vector2(split_x,r.position.y),Vector2(split_x,r.end.y),Color("ffcc73"),3.,true)
+		var mid:=Vector2(split_x,r.get_center().y)
+		draw_circle(mid,16.,TEAL,true,-1,true)
+		draw_arc(mid,16.,0.,TAU,28,Color("ffcc73"),2.2,true)
+		ink(mid.x-10.,mid.y+6.,"‹›",20,Color("fff9e8"))
+		draw_rect(Rect2(r.position+Vector2(10,10),Vector2(68,28)),Color(TEAL,.82))
+		center(r.position.x+44,r.position.y+30,"旧照",17,CREAM)
+		draw_rect(Rect2(r.end.x-78,r.position.y+10,68,28),Color(CARMINE,.82))
+		center(r.end.x-44,r.position.y+30,"今景",17,CREAM)
+		ink(1070,738,"拖动中线或按 [ ] 滑动对比  ·  "+journal.pages[24+chapter],20,MUTE)
 	else:
 		var lines=d[9].split("\n")
 		if done:lines.append_array(("\n"+d[11]).split("\n"))

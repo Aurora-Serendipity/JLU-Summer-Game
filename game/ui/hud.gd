@@ -157,6 +157,13 @@ func draw_dial():
 		var pin:Vector2=v+Vector2(east.dot(delta),back.dot(delta)).limit_length(span*.88)*radius/span
 		dial.draw_circle(pin,9.,INK,true,-1.,true)
 		dial.draw_circle(pin,6.,MINT,true,-1.,true)
+	if game.activities and game.activities.races.is_active():
+		var race_pt:Vector2=game.activities.races.active_target_2d()
+		if race_pt.is_finite():
+			var rdelta:Vector2=race_pt-point
+			var rpin:Vector2=v+Vector2(east.dot(rdelta),back.dot(rdelta)).limit_length(span*.88)*radius/span
+			dial.draw_circle(rpin,10.,INK,true,-1.,true)
+			dial.draw_circle(rpin,6.5,SUN,true,-1.,true)
 	if game.session and game.session.alert_level()>0:
 		for person in game.session.patrol.positions(true):
 			var offset:Vector2=Vector2(person.x,-person.z)-point
@@ -210,13 +217,23 @@ func _draw():
 	var slot=edge-bw-11.
 	box(Vector2(slot-pilot_width,107),Vector2(pilot_width,35),GLASS,16)
 	txt(Vector2(slot-15,131),pilot,CN,18,MINT,2,false)
+	var left_edge:float=slot-pilot_width-11.
 	if game.mode=="walk":
 		var pace_colors:=[PAPER,MINT,SUN]
 		var pace_text: String = Bindings.label("run")+"  "+game.PACE_LABELS[game.pace_tier]
 		var pace_width: float = CN.get_string_size(pace_text,0,-1,18).x+31.
-		var pace_slot: float = slot-pilot_width-11.
-		box(Vector2(pace_slot-pace_width,107),Vector2(pace_width,35),GLASS,16)
-		txt(Vector2(pace_slot-15,131),pace_text,CN,18,pace_colors[game.pace_tier],2,false)
+		box(Vector2(left_edge-pace_width,107),Vector2(pace_width,35),GLASS,16)
+		txt(Vector2(left_edge-15,131),pace_text,CN,18,pace_colors[game.pace_tier],2,false)
+		left_edge-=pace_width+11.
+	var tour_text:="T  巡礼"
+	var tour_width:float=CN.get_string_size(tour_text,0,-1,18).x+29.
+	box(Vector2(left_edge-tour_width,107),Vector2(tour_width,35),GLASS,16)
+	txt(Vector2(left_edge-14,131),tour_text,CN,18,PAPER,2,false)
+	left_edge-=tour_width+10.
+	var hub_text:="K  活动"
+	var hub_width:float=CN.get_string_size(hub_text,0,-1,18).x+29.
+	box(Vector2(left_edge-hub_width,107),Vector2(hub_width,35),GLASS,16)
+	txt(Vector2(left_edge-14,131),hub_text,CN,18,SUN,2,false)
 	if game.folio.journal.unread:draw_circle(Vector2(edge-5,111),4.5,SUN)
 	if not game.session and game.folio.journal.unread and game.folio.journal.pages.is_empty() and game.clock<15.:
 		var fade=smoothstep(2.,2.6,game.clock)*(1.-smoothstep(13.,15.,game.clock))
@@ -253,11 +270,17 @@ func _draw():
 				draw_action(here+Vector2(0,-24.-sin(stamp*2.)*3.),"扫码骑行" if s.is_bike else "坐下",s.is_bike)
 			else:draw_action(Vector2(w*.5,h-156.),"扫码骑行" if s.is_bike else "坐下",s.is_bike)
 		else:draw_action(Vector2(w*.5,h-156.),"扫码骑行" if s.is_bike else "坐下",s.is_bike)
+	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.lake_life.fishing_active() and game.activities.lake_life.nearby_spot()>=0:
+		draw_action(Vector2(w*.5,h-156.),"栈桥垂钓",false)
 	if game.mode=="scan":scan_card(w,h,game.phase)
 	var tip=""
 	if game.message_time>0:tip=game.message
 	elif not context and game.mode=="walk" and not game.near and game.greet_ready:
 		tip=Bindings.label("interact")+"    向天鹅打招呼"
+		if game.activities and game.activities.lake_life.can_feed():
+			tip+="    ·    "+Bindings.label("alternate")+"  投喂天鹅"
+	elif not context and game.mode=="walk" and not game.near and game.activities and game.activities.lake_life.can_feed():
+		tip=Bindings.label("alternate")+"    投喂天鹅"
 	elif game.mode=="sit" and game.phase>=.97:tip=Bindings.label("interact")+"    起身"
 	elif game.mode=="approach":tip=Bindings.label("interact")+"    取消"
 	elif ride and game.clock<19.:

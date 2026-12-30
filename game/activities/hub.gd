@@ -1,0 +1,351 @@
+extends Control
+## Unified Phase 1 Activities Hub (K key): Racing, Fish Compendium & Swans,
+## Cinematic Auto-Tour & Archival Photo Comparison.
+
+const CN := preload("res://ui/han.ttf")
+const NUM := preload("res://ui/barlowcondensed.ttf")
+const SCRIPT := preload("res://ui/yellowtail.ttf")
+const Mail := preload("res://ui/folio/letters.gd")
+const Races := preload("res://activities/races.gd")
+const Tour := preload("res://activities/tour.gd")
+const Lake := preload("res://activities/lake_life.gd")
+
+const PAPER := Color("fffaf0")
+const GOLD := Color("ffcc73")
+const MINT := Color("71e5cf")
+const INK := Color("0f1d22")
+const DIM := Color("9bb0b2")
+const GLASS := Color(0.032, 0.068, 0.088, 0.94)
+const CARD := Color(0.065, 0.125, 0.155, 0.92)
+const CARD_HOT := Color(0.11, 0.21, 0.24, 0.96)
+const FRAME := Vector2(1920, 1080)
+const TABS := ["竞速挑战", "鱼类图鉴", "巡礼与旧照"]
+
+var game
+var manager
+var tab := 0
+var focus_idx := 0
+var hover_id := ""
+var _hits: Dictionary = {}
+var _sb := StyleBoxFlat.new()
+var _prev_mouse := Input.MOUSE_MODE_VISIBLE
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	hide()
+
+
+func _ratio() -> float:
+	return minf(size.x / FRAME.x, size.y / FRAME.y)
+
+
+func _origin() -> Vector2:
+	return (size - FRAME * _ratio()) * 0.5
+
+
+func open(initial_tab := -1) -> void:
+	if visible:
+		return
+	if game.flight.active:
+		game.flight.hover()
+	_prev_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if initial_tab >= 0:
+		tab = posmod(initial_tab, TABS.size())
+	focus_idx = 0
+	hover_id = ""
+	show()
+	queue_redraw()
+
+
+func close(restore_mouse := true) -> void:
+	if not visible:
+		return
+	hide()
+	_hits.clear()
+	hover_id = ""
+	if restore_mouse and not game.headless_test and game.get_window().has_focus():
+		Input.mouse_mode = _prev_mouse
+
+
+func _item_count() -> int:
+	if tab == 0:
+		return Races.COURSES.size()
+	if tab == 1:
+		return Lake.SPOTS.size()
+	return Tour.STOPS.size() + Mail.LETTERS.size()
+
+
+func _activate(action: String) -> void:
+	if action == "close":
+		close()
+		return
+	if action.begins_with("tab_"):
+		tab = int(action.substr(4))
+		focus_idx = 0
+		queue_redraw()
+		return
+	if action.begins_with("race_"):
+		var id: String = action.substr(5)
+		close(false)
+		manager.races.start_course(id, true)
+		return
+	if action.begins_with("pier_"):
+		var idx: int = int(action.substr(5))
+		var spot: Dictionary = Lake.SPOTS[idx]
+		close(false)
+		if game.session:
+			game.session.d.target = spot["stand"]
+			game.session.d.destination = String(spot["name"])
+			game.session.changed()
+			game.inform("已在地图标路  ·  %s" % String(spot["name"]))
+		else:
+			var stand: Vector2 = spot["stand"]
+			var water: Vector2 = spot["water"]
+			var yaw: float = atan2(-(water.x - stand.x), -(stand.y - water.y))
+			game.travel_to(stand, yaw)
+			game.inform("已到达  ·  %s（按 E 开始垂钓）" % String(spot["name"]))
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	if action.begins_with("tour_"):
+		var start_idx: int = int(action.substr(5))
+		close(false)
+		manager.tour.start(start_idx)
+		return
+	if action.begins_with("cmp_"):
+		var letter_idx: int = int(action.substr(4))
+		close(false)
+		game.photo.open_compare(letter_idx, true)
+		return
+
+
+func handle_input(e: InputEvent) -> bool:
+	if not visible:
+		return false
+	if e is InputEventKey and e.pressed and not e.echo:
+		var k: Key = e.physical_keycode if e.physical_keycode else e.keycode
+		if k == KEY_ESCAPE or k == KEY_K:
+			close()
+			return true
+		if k == KEY_TAB:
+			tab = posmod(tab + (-1 if e.shift_pressed else 1), TABS.size())
+			focus_idx = 0
+			queue_redraw()
+			return true
+		if k == KEY_UP or k == KEY_DOWN:
+			var n: int = _item_count()
+			if n > 0:
+				focus_idx = posmod(focus_idx + (1 if k == KEY_DOWN else -1), n)
+				queue_redraw()
+			return true
+		if k == KEY_ENTER or k == KEY_KP_ENTER:
+			if tab == 0:
+				_activate("race_" + String(Races.COURSES[focus_idx]["id"]))
+			elif tab == 1:
+				_activate("pier_%d" % focus_idx)
+			else:
+				if focus_idx < Tour.STOPS.size():
+					_activate("tour_%d" % focus_idx)
+				else:
+					_activate("cmp_%d" % (focus_idx - Tour.STOPS.size()))
+			return true
+		return true
+	if e is InputEventMouse:
+		var local: Vector2 = (e.position - _origin()) / _ratio()
+		hover_id = ""
+		for id in _hits:
+			if (_hits[id] as Rect2).has_point(local):
+				hover_id = id
+				break
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and hover_id != "":
+			_activate(hover_id)
+		queue_redraw()
+		return true
+	return false
+
+
+func _box(r: Rect2, fill: Color, border := Color.TRANSPARENT, radius := 12) -> void:
+	_sb.bg_color = fill
+	_sb.set_corner_radius_all(radius)
+	_sb.border_color = border
+	_sb.set_border_width_all(2 if border.a > 0.01 else 0)
+	draw_style_box(_sb, r)
+
+
+func _txt(pos: Vector2, text: String, px: int, col: Color, font: Font = CN, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	draw_string(font, pos, text, align, width, px, col)
+
+
+func _draw() -> void:
+	if not visible:
+		return
+	_hits.clear()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.05, 0.065, 0.78))
+	draw_set_transform(_origin(), 0.0, Vector2.ONE * _ratio())
+
+	var shell := Rect2(120, 76, 1680, 928)
+	_box(shell, GLASS, Color(MINT, 0.25), 22)
+
+	# Header
+	_txt(Vector2(174, 152), "JLU", 52, GOLD, NUM)
+	_txt(Vector2(256, 152), "Activities", 52, PAPER, SCRIPT)
+	_txt(Vector2(506, 149), "校园活动中心", 30, PAPER)
+
+	for i in TABS.size():
+		var tr := Rect2(760 + i * 218, 106, 200, 56)
+		var id := "tab_%d" % i
+		_hits[id] = tr
+		var active := tab == i
+		var hot := hover_id == id
+		_box(tr, GOLD if active else (CARD_HOT if hot else CARD), Color.TRANSPARENT, 12)
+		_txt(Vector2(tr.position.x, tr.position.y + 37), TABS[i], 23, INK if active else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+
+	var close_r := Rect2(1590, 106, 156, 56)
+	_hits["close"] = close_r
+	_box(close_r, CARD_HOT if hover_id == "close" else CARD, Color(PAPER, 0.22), 12)
+	_txt(Vector2(close_r.position.x, close_r.position.y + 37), "K / Esc  关闭", 20, PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, close_r.size.x)
+
+	draw_line(Vector2(170, 186), Vector2(1750, 186), Color(PAPER, 0.14), 1.5)
+
+	match tab:
+		0: _draw_races()
+		1: _draw_fish_and_swans()
+		2: _draw_tour_and_compare()
+
+	draw_line(Vector2(170, 928), Vector2(1750, 928), Color(PAPER, 0.12), 1.0)
+	_txt(Vector2(176, 968), "Tab 切换分页    ·    ↑ ↓ 选择    ·    Enter 启动    ·    竞速中 R 重跑 / 退格放弃", 19, DIM)
+	var summary := "奖牌 %d / %d    ·    鱼类图鉴 %d / %d    ·    天鹅投喂 %d 次（%s）" % [
+		manager.store.total_medals(), Races.COURSES.size(),
+		manager.store.fish_species_count(), Lake.SPECIES.size(),
+		manager.store.swan_fed(), manager.store.swan_title()
+	]
+	_txt(Vector2(1744, 968), summary, 19, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 920.0)
+
+
+func _draw_races() -> void:
+	for i in Races.COURSES.size():
+		var c: Dictionary = Races.COURSES[i]
+		var id: String = String(c["id"])
+		var rec: Dictionary = manager.store.race_record(id)
+		var medal: int = int(rec.get("medal", 0))
+		var row := Rect2(172, 224 + i * 168, 1576, 146)
+		var act_id := "race_" + id
+		_hits[act_id] = row
+		var hot := hover_id == act_id or focus_idx == i
+		_box(row, CARD_HOT if hot else CARD, GOLD if hot else Color(MINT, 0.18), 16)
+
+		var badge_r := Rect2(row.position.x + 28, row.position.y + 30, 92, 40)
+		_box(badge_r, MINT if String(c["mode"]) == "drone" else GOLD, Color.TRANSPARENT, 8)
+		_txt(Vector2(badge_r.position.x, badge_r.position.y + 28), String(c["mode_label"]), 21, INK, CN, HORIZONTAL_ALIGNMENT_CENTER, badge_r.size.x)
+
+		_txt(Vector2(row.position.x + 142, row.position.y + 58), String(c["title"]), 31, PAPER)
+		_txt(Vector2(row.position.x + 142, row.position.y + 100), String(c["desc"]), 20, DIM)
+
+		var medals: Array = c["medals"]
+		var targets := "金 %s   /   银 %s   /   铜 %s" % [
+			Races.format_time(float(medals[0])),
+			Races.format_time(float(medals[1])),
+			Races.format_time(float(medals[2])),
+		]
+		_txt(Vector2(row.end.x - 620, row.position.y + 56), targets, 19, DIM)
+		var pb_str := "个人最佳  %s  ·  %s" % [Races.format_time(float(rec["best"])), Races.medal_name(medal)] if rec.has("best") else "尚无纪录"
+		_txt(Vector2(row.end.x - 620, row.position.y + 98), pb_str, 22, Races.medal_color(medal))
+
+		var btn := Rect2(row.end.x - 216, row.position.y + 44, 182, 58)
+		_box(btn, GOLD if hot else Color(MINT, 0.22), Color.TRANSPARENT, 12)
+		_txt(Vector2(btn.position.x, btn.position.y + 38), "开始挑战", 23, INK if hot else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, btn.size.x)
+
+
+func _draw_fish_and_swans() -> void:
+	var header_text := "已收集图鉴  %d / %d      ·      清湖天鹅投喂  %d 次      ·      称号：%s" % [
+		manager.store.fish_species_count(), Lake.SPECIES.size(),
+		manager.store.swan_fed(), manager.store.swan_title()
+	]
+	_txt(Vector2(174, 228), header_text, 24, GOLD)
+	_txt(Vector2(1744, 228), "靠近湖边天鹅按 F 投喂面包屑", 20, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 520.0)
+
+	# 2x5 species grid
+	var gap_x := 22.0
+	var gap_y := 20.0
+	var cw := (1576.0 - gap_x * 4.0) / 5.0
+	var ch := 215.0
+	for i in Lake.SPECIES.size():
+		var sp: Dictionary = Lake.SPECIES[i]
+		var rec: Dictionary = manager.store.fish_record(String(sp["id"]))
+		var unlocked := not rec.is_empty()
+		var col: int = i % 5
+		var row_i: int = i / 5
+		var r := Rect2(172 + col * (cw + gap_x), 262 + row_i * (ch + gap_y), cw, ch)
+		var rcol: Color = Lake.rarity_color(int(sp["rarity"]))
+		_box(r, CARD if unlocked else Color(0.04, 0.08, 0.10, 0.85), Color(rcol, 0.55 if unlocked else 0.18), 14)
+
+		var badge_col := rcol if unlocked else Color("415559")
+		_box(Rect2(r.position.x + 18, r.position.y + 18, 66, 28), badge_col, Color.TRANSPARENT, 6)
+		_txt(Vector2(r.position.x + 18, r.position.y + 39), Lake.rarity_name(int(sp["rarity"])), 16, INK if unlocked else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, 66.0)
+
+		if unlocked:
+			_txt(Vector2(r.position.x + 18, r.position.y + 88), String(sp["name"]), 24, PAPER)
+			_txt(Vector2(r.position.x + 18, r.position.y + 124), "最大 %.1f cm  ·  %d 次" % [float(rec["max_cm"]), int(rec["count"])], 18, GOLD)
+			_txt(Vector2(r.position.x + 18, r.position.y + 162), String(sp["desc"]), 16, DIM, CN, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 36.0)
+		else:
+			_txt(Vector2(r.position.x + 18, r.position.y + 92), "未收录  ·  ???", 23, DIM)
+			_txt(Vector2(r.position.x + 18, r.position.y + 138), String(sp["hint"]), 18, Color("768d91"))
+
+	# Quick-go fishing piers bar
+	_txt(Vector2(174, 766), "前往垂钓栈桥（到达后按 E 开竿）", 23, PAPER)
+	var pw := (1576.0 - 24.0 * 3.0) / 4.0
+	for i in Lake.SPOTS.size():
+		var spot: Dictionary = Lake.SPOTS[i]
+		var pr := Rect2(172 + i * (pw + 24.0), 792, pw, 98)
+		var pid := "pier_%d" % i
+		_hits[pid] = pr
+		var hot := hover_id == pid or focus_idx == i
+		_box(pr, CARD_HOT if hot else CARD, MINT if hot else Color(MINT, 0.28), 14)
+		_txt(Vector2(pr.position.x + 22, pr.position.y + 42), String(spot["name"]), 24, PAPER)
+		_txt(Vector2(pr.position.x + 22, pr.position.y + 74), "地图标路" if game.session else "直接前往", 18, MINT)
+
+
+func _draw_tour_and_compare() -> void:
+	# Left column: Cinematic Auto-Tour
+	_txt(Vector2(174, 232), "校园电影级自动巡礼  （按 T 随时启停）", 25, GOLD)
+	var main_btn := Rect2(172, 256, 756, 68)
+	_hits["tour_0"] = main_btn
+	var main_hot := hover_id == "tour_0" or focus_idx == 0
+	_box(main_btn, GOLD if main_hot else Color(GOLD, 0.82), Color.TRANSPARENT, 14)
+	_txt(Vector2(main_btn.position.x, main_btn.position.y + 44), "从西北门开始全校巡礼", 25, INK, CN, HORIZONTAL_ALIGNMENT_CENTER, main_btn.size.x)
+
+	for i in Tour.STOPS.size():
+		var stop: Dictionary = Tour.STOPS[i]
+		var sr := Rect2(172, 344 + i * 68, 756, 56)
+		var tid := "tour_%d" % i
+		_hits[tid] = sr
+		var hot := hover_id == tid or focus_idx == i
+		_box(sr, CARD_HOT if hot else CARD, MINT if hot else Color(PAPER, 0.12), 10)
+		_txt(Vector2(sr.position.x + 22, sr.position.y + 37), "%02d" % (i + 1), 21, GOLD, NUM)
+		_txt(Vector2(sr.position.x + 68, sr.position.y + 37), String(stop["title"]), 22, PAPER)
+		_txt(Vector2(sr.end.x - 160, sr.position.y + 36), "从这里观看", 17, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 136.0)
+
+	# Right column: Old-photo real-time split comparison
+	_txt(Vector2(990, 232), "老照片实景卷帘对比  （摄影模式按 C 切换）", 25, MINT)
+	for i in Mail.LETTERS.size():
+		var d: Array = Mail.LETTERS[i]
+		var cr := Rect2(990, 256 + i * 158, 758, 140)
+		var cid := "cmp_%d" % i
+		_hits[cid] = cr
+		var hot := hover_id == cid or focus_idx == Tour.STOPS.size() + i
+		_box(cr, CARD_HOT if hot else CARD, MINT if hot else Color(PAPER, 0.16), 14)
+
+		var tex: Texture2D = game.folio.negative(i)
+		if tex:
+			draw_texture_rect(tex, Rect2(cr.position.x + 16, cr.position.y + 16, 192, 108), false)
+
+		_txt(Vector2(cr.position.x + 230, cr.position.y + 49), String(d[0]), 27, PAPER)
+		_txt(Vector2(cr.position.x + 230, cr.position.y + 84), Mail.when(i), 18, DIM)
+		_txt(Vector2(cr.position.x + 230, cr.position.y + 114), "拖动中线实时对比旧照与当前 3D 校园", 17, MINT)
+
+		var btn := Rect2(cr.end.x - 178, cr.position.y + 44, 154, 52)
+		_box(btn, MINT if hot else Color(MINT, 0.22), Color.TRANSPARENT, 10)
+		_txt(Vector2(btn.position.x, btn.position.y + 34), "打开对比", 20, INK if hot else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, btn.size.x)

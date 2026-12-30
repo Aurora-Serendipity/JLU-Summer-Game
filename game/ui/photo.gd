@@ -93,6 +93,11 @@ var _prior_process:=true
 var _status:=""
 var _progress:=0.
 var last_samples:=0
+const CompareMail:=preload("res://ui/folio/letters.gd")
+var compare_active:=false
+var compare_index:=0
+var compare_split:=.5
+var compare_drag:=false
 
 func snapshot()->Dictionary:
 	var p:Vector3=game.cam.position
@@ -190,9 +195,42 @@ func enter():
 	_reset()
 	show()
 
+func open_compare(letter_idx:int,warp:=true):
+	if saving or _preview:return
+	if not active:enter()
+	if not active:return
+	compare_active=true
+	compare_index=clampi(letter_idx,0,CompareMail.LETTERS.size()-1)
+	compare_split=.5
+	compare_drag=false
+	if warp:_snap_to_compare()
+	queue_redraw()
+
+func _snap_to_compare():
+	var d:Array=CompareMail.LETTERS[compare_index]
+	var pos:Vector3=d[2]
+	var target:Vector3=d[3]
+	var vfov:float=float(d[4])
+	var rot:Vector3=Basis.looking_at(target-pos).get_euler()
+	var state:=snapshot()
+	state.x=pos.x
+	state.y=pos.y
+	state.z=pos.z
+	state.yaw=rot.y
+	state.pitch=rot.x
+	state.roll=0.
+	state.focal=clampf(_half_height()/tan(deg_to_rad(vfov)*.5),WIDE,TELE)
+	if not game.session:
+		state.season=int(d[5])
+		state.hour=.5*(float(d[6])+float(d[7]))
+	_pose(state)
+	_message("已定位至旧照机位  ·  "+String(d[0]),2.4)
+
 func leave():
 	if not active or suspended or saving:return
 	if _preview:_end_session()
+	compare_active=false
+	compare_drag=false
 	active=false
 	hide()
 	looking=false
@@ -344,9 +382,25 @@ func _input(e):
 		elif Keys.matches(e,"hud"):
 			drag=-1
 			clean=not clean
+		elif k==KEY_C:
+			compare_active=not compare_active
+			compare_split=.5
+			compare_drag=false
+			_message("实景卷帘对比已开启  ·  C 关闭 / [ ] 切换 / G 定位机位" if compare_active else "已关闭实景卷帘对比",2.6)
+		elif compare_active and k==KEY_BRACKETLEFT:
+			compare_index=posmod(compare_index-1,CompareMail.LETTERS.size())
+			_message("对比旧照  ·  "+String(CompareMail.LETTERS[compare_index][0]),1.8)
+		elif compare_active and k==KEY_BRACKETRIGHT:
+			compare_index=posmod(compare_index+1,CompareMail.LETTERS.size())
+			_message("对比旧照  ·  "+String(CompareMail.LETTERS[compare_index][0]),1.8)
+		elif compare_active and k==KEY_G:
+			_snap_to_compare()
 		elif k==KEY_HOME:_reset()
 	if e is InputEventMouseMotion:
 		if looking:_turn(e.screen_relative)
+		elif compare_drag:
+			compare_split=clampf(e.position.x/maxf(size.x,1.),.06,.94)
+			queue_redraw()
 		elif drag>=0:_adjust(_local(e.position).x)
 	if not e is InputEventMouseButton:return
 	match e.button_index:
@@ -361,7 +415,16 @@ func _input(e):
 				get_viewport().warp_mouse(cursor)
 		MOUSE_BUTTON_LEFT:
 			drag=-1
-			if e.pressed and not looking:_click(e.position)
+			if e.pressed and not looking:
+				var p_local:=_local(e.position)
+				var on_panel:bool=(not clean and Rect2(Vector2.ZERO,PANEL).has_point(p_local))
+				if compare_active and not on_panel and absf(e.position.x-size.x*compare_split)<=28.:
+					compare_drag=true
+					compare_split=clampf(e.position.x/maxf(size.x,1.),.06,.94)
+					queue_redraw()
+				else:_click(e.position)
+			elif not e.pressed:
+				compare_drag=false
 		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
 			if not e.pressed:return
 			focal=clampf(focal*pow(1.1,e.factor*(1. if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1.)),WIDE,TELE)
@@ -871,6 +934,8 @@ func _draw():
 		draw_line(Vector2(24,59),Vector2(484,59),FAINT,4.)
 		draw_line(Vector2(24,59),Vector2(24+460.*_progress,59),GOLD,4.)
 		return
+	if compare_active:
+		_draw_compare_curtain()
 	if not clean:
 		game.folio.guide(self)
 		_guides()
@@ -891,3 +956,34 @@ func _draw():
 		var width:=CN.get_string_size(notice,0,-1,21).x+56.
 		_box(Rect2(0.,0.,width,59.),GLASS,14)
 		_text(Vector2(28.,38.),notice,21,GOLD)
+
+func _draw_compare_curtain():
+	var tex:Texture2D=game.folio.negative(compare_index)
+	var split_x:float=size.x*compare_split
+	if tex:
+		var ts:Vector2=tex.get_size()
+		var scale_fit:float=maxf(size.x/ts.x,size.y/ts.y)
+		var vis_size:Vector2=size/scale_fit
+		var off:Vector2=(ts-vis_size)*.5
+		var src_w:float=vis_size.x*compare_split
+		draw_texture_rect_region(tex,Rect2(0.,0.,split_x,size.y),Rect2(off.x,off.y,src_w,vis_size.y))
+	draw_line(Vector2(split_x,0.),Vector2(split_x,size.y),GOLD,3.,true)
+	var mid:=Vector2(split_x,size.y*.5)
+	draw_circle(mid,24.,GLASS,true,-1.,true)
+	draw_arc(mid,24.,0.,TAU,32,GOLD,2.4,true)
+	_text(Vector2(mid.x-24.,mid.y+9.),"‹›",28,PAPER,CN,HORIZONTAL_ALIGNMENT_CENTER,48.)
+	var title:String=String(CompareMail.LETTERS[compare_index][0])
+	var old_tag:="旧照  ·  "+title
+	var tw:float=CN.get_string_size(old_tag,0,-1,19).x+30.
+	_box(Rect2(24.,24.,tw,38.),GLASS,10)
+	_text(Vector2(39.,50.),old_tag,19,GOLD)
+	var live_tag:="实时实景"
+	var lw:float=CN.get_string_size(live_tag,0,-1,19).x+30.
+	var lx:float=maxf(split_x+16.,24.+tw+14.)
+	if lx+lw<size.x-20.:
+		_box(Rect2(lx,24.,lw,38.),GLASS,10)
+		_text(Vector2(lx+15.,50.),live_tag,19,Color("71e5cf"))
+	var hint:="拖动金色中线对比    ·    [ ] 切换旧照    ·    G 定位原机位    ·    C 关闭"
+	var hw:float=CN.get_string_size(hint,0,-1,17).x+36.
+	_box(Rect2(size.x*.5-hw*.5,size.y-58.,hw,36.),GLASS,10)
+	_text(Vector2(size.x*.5-hw*.5,size.y-34.),hint,17,PAPER,CN,HORIZONTAL_ALIGNMENT_CENTER,hw)

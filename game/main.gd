@@ -29,6 +29,7 @@ var tracks=preload("res://world/tracks.gd").new()
 var climate=preload("res://world/climate.gd").new()
 var photo=preload("res://ui/photo.gd").new()
 var folio=preload("res://ui/folio/book.gd").new()
+var activities=preload("res://activities/manager.gd").new()
 var memories=preload("res://ui/memories.gd").new()
 var swifts=preload("res://world/swifts.gd").new()
 var flight=preload("res://actor/flight.gd").new()
@@ -54,6 +55,7 @@ var selected: Stops.Stop
 var near: Stops.Stop
 var route: Array[Vector3]=[]
 var request := false
+var request_alt := false
 var stopping := false
 var contact=preload("res://world/contact.gd").new(1.21,.905,.47)
 var settle := 0.
@@ -160,6 +162,8 @@ func _ready():
 	memories.connect_studio()
 	folio.game=self
 	layer.add_child(folio)
+	add_child(activities)
+	activities.setup(self,layer)
 	add_child(tracks)
 	add_child(climate)
 	build_progress=1.
@@ -173,6 +177,9 @@ func _notification(what):
 
 func _unhandled_input(e):
 	if not ready_to_play or waiting_for_intro or atlas.visible or photo.active or folio.visible:return
+	if activities and activities.handle_input(e):
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if flight.active:e=Bindings.pilot_event(e)
 		if stride and stride.airborne and (Bindings.matches(e,"flight") or Bindings.matches(e,"photo")):return
@@ -202,6 +209,7 @@ func _unhandled_input(e):
 			stride.request(self)
 		elif Bindings.matches(e,"interact") or Bindings.matches(e,"alternate"):
 			request=true
+			if Bindings.matches(e,"alternate"):request_alt=true
 		elif Bindings.matches(e,"hud") and hud:
 			hud.visible=not hud.visible
 	elif flight.active:
@@ -237,6 +245,12 @@ func _physics_process(dt):
 		extras.update_local(dt,avatar.position,town)
 		session.tick(dt)
 		return
+	if activities and activities.blocks_movement():
+		_flight_held=Bindings.held("flight")
+		_run_held=Bindings.held("run")
+		message_time=maxf(0.,message_time-dt)
+		activities.tick(dt)
+		return
 	clock+=dt
 	var tools = session.weapons if session else null
 	var window_focused: bool = headless_test or get_window().has_focus()
@@ -261,6 +275,7 @@ func _physics_process(dt):
 			flight.hover()
 			return
 		flight.poll(self,dt)
+		if activities:activities.tick(dt)
 		photo._stream()
 		extras.update_local(dt,cam.position,town)
 		if audio:audio.step_frame(dt,"flight",flight.ground_speed,0.,0.,0,cam.position)
@@ -327,6 +342,7 @@ func _physics_process(dt):
 				resume_walk()
 	update_pose(dt)
 	if session and not waiting_for_intro:session.tick(dt)
+	if activities:activities.tick(dt)
 	tracks.record(town,avatar.position,heading,gait,mode)
 	follow(dt)
 	trees.update_view(cam.position)
@@ -412,7 +428,10 @@ func plan_path(s:Stops.Stop)->Array[Vector3]:
 	return best
 
 func interact():
+	var alt:bool=request_alt
+	request_alt=false
 	if stride and stride.airborne:return
+	if alt and mode=="walk" and activities and activities.try_feed_swan():return
 	if mode=="walk" and doorway!="":
 		if photo.saving or folio.exporting:
 			inform("请等待导出完成")
@@ -436,6 +455,8 @@ func interact():
 		begin("approach")
 	elif mode=="walk" and town.swans.greet(avatar.position,cam):
 		inform("天鹅向你点了点头")
+	elif mode=="walk" and activities and activities.try_interact():
+		return
 	elif mode=="approach":
 		begin("walk")
 		selected=null

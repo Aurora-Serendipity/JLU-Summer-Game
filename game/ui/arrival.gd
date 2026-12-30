@@ -66,6 +66,10 @@ func _input(event):
 		return
 	if not playing or busy:return
 	if game and (game.atlas.visible or game.photo.active or game.folio.visible):return
+	if game and game.activities and game.activities.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
+		if game.activities.handle_input(event):
+			get_viewport().set_input_as_handled()
+			return
 	if session and session.panel.handle(event):
 		get_viewport().set_input_as_handled()
 		return
