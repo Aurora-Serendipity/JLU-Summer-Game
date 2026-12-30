@@ -9,6 +9,8 @@ const Tour := preload("res://activities/tour.gd")
 const Lake := preload("res://activities/lake_life.gd")
 const Court := preload("res://activities/court_game.gd")
 const Air := preload("res://activities/air_sports.gd")
+const Pets := preload("res://activities/pets.gd")
+const Vehicles := preload("res://activities/vehicles.gd")
 const Hub := preload("res://activities/hub.gd")
 
 const SFX_FILES := {
@@ -21,6 +23,11 @@ const SFX_FILES := {
 	"whoosh": preload("res://sound/whoosh.ogg"),
 	"page_turn": preload("res://sound/page_turn.ogg"),
 	"meal_bell": preload("res://sound/meal_bell.ogg"),
+	"cat_meow": preload("res://sound/cat_meow.ogg"),
+	"dog_bark": preload("res://sound/dog_bark.ogg"),
+	"oar_splash": preload("res://sound/oar_splash.ogg"),
+	"ice_skate": preload("res://sound/ice_skate.ogg"),
+	"scooter_hum": preload("res://sound/scooter_hum.ogg"),
 }
 
 var game
@@ -30,6 +37,8 @@ var tour = Tour.new()
 var lake_life = Lake.new()
 var court_game = Court.new()
 var air_sports = Air.new()
+var pets = Pets.new()
+var vehicles = Vehicles.new()
 var hub = Hub.new()
 var overlay := Control.new()
 var _sfx: Dictionary = {}
@@ -60,6 +69,16 @@ func setup(g, canvas_layer: CanvasLayer) -> void:
 	air_sports.manager = self
 	g.add_child(air_sports)
 	air_sports.setup_world()
+
+	pets.game = g
+	pets.manager = self
+	g.add_child(pets)
+	pets.setup_world()
+
+	vehicles.game = g
+	vehicles.manager = self
+	g.add_child(vehicles)
+	vehicles.setup_world()
 
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,17 +113,19 @@ func speed_multiplier() -> float:
 
 
 func blocks_movement() -> bool:
-	return hub.visible or tour.active or lake_life.fishing_active() or court_game.active or air_sports.blocks_movement()
+	return hub.visible or tour.active or lake_life.fishing_active() or court_game.active or air_sports.blocks_movement() or vehicles.is_active()
 
 
 func handles_escape() -> bool:
-	return hub.visible or tour.active or lake_life.fishing_active() or court_game.active or air_sports.handles_escape()
+	return hub.visible or tour.active or lake_life.fishing_active() or court_game.active or air_sports.handles_escape() or vehicles.is_active()
 
 
 func try_feed_swan() -> bool:
 	if blocks_movement():
 		return false
-	return lake_life.feed_swan()
+	if lake_life.feed_swan():
+		return true
+	return pets.pet_nearby(true)
 
 
 func try_interact() -> bool:
@@ -119,6 +140,12 @@ func try_interact() -> bool:
 	var pad_idx: int = air_sports.nearby_pad()
 	if pad_idx >= 0:
 		return air_sports.start_glider(pad_idx)
+	var dock_idx: int = vehicles.nearby_dock()
+	if dock_idx >= 0:
+		return vehicles.start_dock_activity(dock_idx)
+	var pet_kind: String = pets.nearby_pet()
+	if pet_kind != "":
+		return pets.interact_pet(pet_kind, false)
 	return false
 
 
@@ -145,6 +172,8 @@ func handle_input(e: InputEvent) -> bool:
 		return court_game.handle_input(e)
 	if air_sports.blocks_movement() and air_sports.handle_input(e):
 		return true
+	if vehicles.is_active() and vehicles.handle_input(e):
+		return true
 	if races.is_active() and races.handle_input(e):
 		return true
 
@@ -168,6 +197,8 @@ func handle_input(e: InputEvent) -> bool:
 		if k == KEY_Z and not _is_core_bound(k) and game.mode == "walk":
 			air_sports.start_glider(0)
 			return true
+		if k == KEY_X and not _is_core_bound(k) and game.mode == "walk" and not game.flight.active:
+			return vehicles.toggle_scooter()
 	return false
 
 
@@ -177,6 +208,8 @@ func tick(dt: float) -> void:
 	lake_life.tick(dt)
 	court_game.tick(dt)
 	air_sports.tick(dt)
+	vehicles.tick(dt)
+	pets.tick(dt)
 	if overlay.visible:
 		overlay.queue_redraw()
 
@@ -190,6 +223,9 @@ func _draw_overlay() -> void:
 		return
 	if air_sports.glider_active:
 		air_sports.draw_hud(overlay)
+		return
+	if vehicles.is_active():
+		vehicles.draw_hud(overlay)
 		return
 	races.draw_hud(overlay)
 	lake_life.draw_hud(overlay)

@@ -10,7 +10,7 @@ var data: Dictionary = _defaults()
 
 static func _defaults() -> Dictionary:
 	return {
-		"version": 2,
+		"version": 3,
 		"races": {},
 		"fish": {},
 		"swans": {"fed": 0},
@@ -19,6 +19,8 @@ static func _defaults() -> Dictionary:
 		"court": {"best": 0, "made": 0, "games": 0},
 		"air": {"paper_best": 0.0, "paper_throws": 0, "glider_best": 0.0, "glider_flights": 0},
 		"buff": {"name": "", "until": 0.0},
+		"pets": {"active": "", "adopted": [], "cat_affinity": 0, "dog_affinity": 0, "pets_count": 0, "treats": 0},
+		"vehicles": {"boat_m": 0.0, "boat_trips": 0, "skate_m": 0.0, "skate_tricks": 0, "scooter_m": 0.0, "scooter_rides": 0},
 	}
 
 
@@ -89,6 +91,37 @@ func _merge_valid(parsed: Dictionary) -> void:
 		data["buff"] = {
 			"name": String(bf.get("name", "")),
 			"until": float(bf.get("until", 0.0)),
+		}
+	if parsed.get("pets") is Dictionary:
+		var pt: Dictionary = parsed["pets"]
+		var adopted: Array = []
+		if pt.get("adopted") is Array:
+			for raw_kind in pt["adopted"]:
+				var k: String = String(raw_kind)
+				if k in ["cat", "dog"] and not adopted.has(k):
+					adopted.append(k)
+		var act: String = String(pt.get("active", ""))
+		if act != "" and act not in ["cat", "dog"]:
+			act = ""
+		if act != "" and not adopted.has(act):
+			adopted.append(act)
+		data["pets"] = {
+			"active": act,
+			"adopted": adopted,
+			"cat_affinity": maxi(0, int(pt.get("cat_affinity", 0))),
+			"dog_affinity": maxi(0, int(pt.get("dog_affinity", 0))),
+			"pets_count": maxi(0, int(pt.get("pets_count", 0))),
+			"treats": maxi(0, int(pt.get("treats", 0))),
+		}
+	if parsed.get("vehicles") is Dictionary:
+		var vh: Dictionary = parsed["vehicles"]
+		data["vehicles"] = {
+			"boat_m": maxf(0.0, float(vh.get("boat_m", 0.0))),
+			"boat_trips": maxi(0, int(vh.get("boat_trips", 0))),
+			"skate_m": maxf(0.0, float(vh.get("skate_m", 0.0))),
+			"skate_tricks": maxi(0, int(vh.get("skate_tricks", 0))),
+			"scooter_m": maxf(0.0, float(vh.get("scooter_m", 0.0))),
+			"scooter_rides": maxi(0, int(vh.get("scooter_rides", 0))),
 		}
 
 
@@ -293,3 +326,113 @@ func record_glider_flight(dist_m: float) -> Dictionary:
 	ar["glider_flights"] = int(ar.get("glider_flights", 0)) + 1
 	save()
 	return {"is_pb": is_pb, "best": float(ar["glider_best"]), "flights": int(ar["glider_flights"])}
+
+
+# --- Phase 3: Campus companion pets & vehicles ---
+
+func is_pet_adopted(kind: String) -> bool:
+	var pt: Dictionary = data["pets"]
+	var adopted: Array = pt.get("adopted", [])
+	return adopted.has(kind)
+
+
+func active_pet() -> String:
+	var pt: Dictionary = data["pets"]
+	return String(pt.get("active", ""))
+
+
+func adopt_pet(kind: String) -> bool:
+	if kind not in ["cat", "dog"]:
+		return false
+	var pt: Dictionary = data["pets"]
+	var adopted: Array = pt.get("adopted", [])
+	var is_new := false
+	if not adopted.has(kind):
+		adopted.append(kind)
+		pt["adopted"] = adopted
+		is_new = true
+	pt["active"] = kind
+	save()
+	return is_new
+
+
+func set_active_pet(kind: String) -> void:
+	if kind != "" and kind not in ["cat", "dog"]:
+		return
+	var pt: Dictionary = data["pets"]
+	if kind != "":
+		var adopted: Array = pt.get("adopted", [])
+		if not adopted.has(kind):
+			adopted.append(kind)
+			pt["adopted"] = adopted
+	pt["active"] = kind
+	save()
+
+
+func pet_affinity(kind: String) -> int:
+	var pt: Dictionary = data["pets"]
+	return int(pt.get(kind + "_affinity", 0))
+
+
+static func pet_level(affinity: int) -> int:
+	return mini(5, 1 + maxi(0, affinity) / 25)
+
+
+static func pet_title(affinity: int) -> String:
+	if affinity >= 100:
+		return "吉大挚友"
+	if affinity >= 50:
+		return "贴心跟班"
+	if affinity >= 25:
+		return "熟络伙伴"
+	return "初次相识"
+
+
+func record_pet_interaction(kind: String, treat := false) -> Dictionary:
+	if kind not in ["cat", "dog"]:
+		return {"affinity": 0, "level": 1, "title": "初次相识", "newly_adopted": false}
+	var pt: Dictionary = data["pets"]
+	var adopted: Array = pt.get("adopted", [])
+	var newly_adopted := false
+	if not adopted.has(kind):
+		adopted.append(kind)
+		pt["adopted"] = adopted
+		newly_adopted = true
+	var key_name: String = kind + "_affinity"
+	var gain: int = 15 if treat else 10
+	var next_aff: int = int(pt.get(key_name, 0)) + gain
+	pt[key_name] = next_aff
+	if treat:
+		pt["treats"] = int(pt.get("treats", 0)) + 1
+	else:
+		pt["pets_count"] = int(pt.get("pets_count", 0)) + 1
+	if newly_adopted:
+		pt["active"] = kind
+	save()
+	return {
+		"affinity": next_aff,
+		"level": pet_level(next_aff),
+		"title": pet_title(next_aff),
+		"newly_adopted": newly_adopted,
+	}
+
+
+func record_boat_trip(dist_m: float) -> void:
+	var vh: Dictionary = data["vehicles"]
+	vh["boat_m"] = float(vh.get("boat_m", 0.0)) + maxf(0.0, dist_m)
+	vh["boat_trips"] = int(vh.get("boat_trips", 0)) + 1
+	save()
+
+
+func record_skate_session(dist_m: float, tricks: int) -> void:
+	var vh: Dictionary = data["vehicles"]
+	vh["skate_m"] = float(vh.get("skate_m", 0.0)) + maxf(0.0, dist_m)
+	vh["skate_tricks"] = int(vh.get("skate_tricks", 0)) + maxi(0, tricks)
+	save()
+
+
+func record_scooter_ride(dist_m: float) -> void:
+	var vh: Dictionary = data["vehicles"]
+	vh["scooter_m"] = float(vh.get("scooter_m", 0.0)) + maxf(0.0, dist_m)
+	vh["scooter_rides"] = int(vh.get("scooter_rides", 0)) + 1
+	save()

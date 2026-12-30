@@ -11,6 +11,8 @@ const Tour := preload("res://activities/tour.gd")
 const Lake := preload("res://activities/lake_life.gd")
 const Court := preload("res://activities/court_game.gd")
 const Air := preload("res://activities/air_sports.gd")
+const Pets := preload("res://activities/pets.gd")
+const Vehicles := preload("res://activities/vehicles.gd")
 const Doors := preload("res://interiors/doors.gd")
 
 const PAPER := Color("fffaf0")
@@ -22,7 +24,7 @@ const GLASS := Color(0.032, 0.068, 0.088, 0.94)
 const CARD := Color(0.065, 0.125, 0.155, 0.92)
 const CARD_HOT := Color(0.11, 0.21, 0.24, 0.96)
 const FRAME := Vector2(1920, 1080)
-const TABS := ["竞速挑战", "鱼类图鉴", "球场与滑翔", "巡礼与旧照"]
+const TABS := ["竞速挑战", "鱼类图鉴", "球场与滑翔", "萌宠与载具", "巡礼与旧照"]
 
 var game
 var manager
@@ -80,6 +82,8 @@ func _item_count() -> int:
 		return Lake.SPOTS.size()
 	if tab == 2:
 		return Court.COURTS.size() + 1 + Air.GLIDER_SITES.size()
+	if tab == 3:
+		return Pets.PET_ORDER.size() + 1 + Vehicles.DOCKS.size() + 1
 	return Tour.STOPS.size() + Mail.LETTERS.size()
 
 
@@ -141,6 +145,38 @@ func _activate(action: String) -> void:
 		close(false)
 		manager.air_sports.start_glider(g_idx)
 		return
+	if action.begins_with("pet_toggle_"):
+		var pk: String = action.substr(11)
+		var cur_act: String = manager.store.active_pet()
+		manager.pets.summon_pet("" if cur_act == pk else pk)
+		queue_redraw()
+		return
+	if action.begins_with("pet_treat_"):
+		var pk: String = action.substr(10)
+		if manager.store.active_pet() != pk:
+			manager.pets.summon_pet(pk)
+		manager.pets.interact_pet(pk, true)
+		queue_redraw()
+		return
+	if action == "vehicle_scooter":
+		close(false)
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		manager.vehicles.toggle_scooter()
+		return
+	if action.begins_with("vehicle_boat_"):
+		var b_idx: int = int(action.substr(13))
+		close(false)
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		manager.vehicles.start_boat(b_idx)
+		return
+	if action == "vehicle_skate":
+		close(false)
+		if not game.headless_test and game.get_window().has_focus():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		manager.vehicles.start_skating(0, true)
+		return
 	if action.begins_with("door_"):
 		var title: String = action.substr(5)
 		close(false)
@@ -194,6 +230,15 @@ func handle_input(e: InputEvent) -> bool:
 					_activate("paper_plane")
 				else:
 					_activate("glider_%d" % (focus_idx - Court.COURTS.size() - 1))
+			elif tab == 3:
+				if focus_idx < Pets.PET_ORDER.size():
+					_activate("pet_toggle_" + String(Pets.PET_ORDER[focus_idx]))
+				elif focus_idx == Pets.PET_ORDER.size():
+					_activate("vehicle_scooter")
+				elif focus_idx < Pets.PET_ORDER.size() + 1 + Vehicles.DOCKS.size():
+					_activate("vehicle_boat_%d" % (focus_idx - Pets.PET_ORDER.size() - 1))
+				else:
+					_activate("vehicle_skate")
 			else:
 				if focus_idx < Tour.STOPS.size():
 					_activate("tour_%d" % focus_idx)
@@ -238,18 +283,18 @@ func _draw() -> void:
 	_box(shell, GLASS, Color(MINT, 0.25), 22)
 
 	# Header
-	_txt(Vector2(174, 152), "JLU", 52, GOLD, NUM)
-	_txt(Vector2(256, 152), "Activities", 52, PAPER, SCRIPT)
-	_txt(Vector2(506, 149), "校园活动中心", 30, PAPER)
+	_txt(Vector2(168, 152), "JLU", 50, GOLD, NUM)
+	_txt(Vector2(246, 152), "Activities", 48, PAPER, SCRIPT)
+	_txt(Vector2(464, 148), "校园活动中心", 26, PAPER)
 
 	for i in TABS.size():
-		var tr := Rect2(710 + i * 212, 106, 196, 56)
+		var tr := Rect2(656 + i * 184, 106, 174, 56)
 		var id := "tab_%d" % i
 		_hits[id] = tr
 		var active := tab == i
 		var hot := hover_id == id
 		_box(tr, GOLD if active else (CARD_HOT if hot else CARD), Color.TRANSPARENT, 12)
-		_txt(Vector2(tr.position.x, tr.position.y + 37), TABS[i], 22, INK if active else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		_txt(Vector2(tr.position.x, tr.position.y + 37), TABS[i], 21, INK if active else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
 
 	var close_r := Rect2(1590, 106, 156, 56)
 	_hits["close"] = close_r
@@ -262,16 +307,19 @@ func _draw() -> void:
 		0: _draw_races()
 		1: _draw_fish_and_swans()
 		2: _draw_sports_and_campus()
-		3: _draw_tour_and_compare()
+		3: _draw_pets_and_vehicles()
+		4: _draw_tour_and_compare()
 
 	draw_line(Vector2(170, 928), Vector2(1750, 928), Color(PAPER, 0.12), 1.0)
-	_txt(Vector2(176, 968), "Tab 切换分页    ·    ↑ ↓ 选择    ·    Enter 启动    ·    竞速中 R 重跑 / 退格放弃", 19, DIM)
-	var summary := "奖牌 %d / %d    ·    鱼类图鉴 %d / %d    ·    天鹅投喂 %d 次（%s）" % [
+	_txt(Vector2(176, 968), "Tab 切换分页    ·    ↑ ↓ 选择    ·    Enter 启动    ·    X 滑板车    ·    竞速中 R 重跑", 19, DIM)
+	var act_pet: String = manager.store.active_pet()
+	var pet_lbl := "无" if act_pet == "" else String(Pets.PET_SPECS[act_pet]["name"])
+	var summary := "奖牌 %d/%d  ·  图鉴 %d/%d  ·  天鹅 %d 次  ·  同行萌宠：%s" % [
 		manager.store.total_medals(), Races.COURSES.size(),
 		manager.store.fish_species_count(), Lake.SPECIES.size(),
-		manager.store.swan_fed(), manager.store.swan_title()
+		manager.store.swan_fed(), pet_lbl
 	]
-	_txt(Vector2(1744, 968), summary, 19, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 920.0)
+	_txt(Vector2(1744, 968), summary, 19, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 860.0)
 
 
 func _draw_races() -> void:
@@ -424,6 +472,100 @@ func _draw_sports_and_campus() -> void:
 		_txt(Vector2(ir.position.x + 22, ir.position.y + 34), title, 22, PAPER)
 		_txt(Vector2(ir.position.x + 22, ir.position.y + 60), String(item[1]), 16, DIM)
 		_txt(Vector2(ir.end.x - 140, ir.position.y + 44), "标路" if game.session else "前往门前", 18, MINT, CN, HORIZONTAL_ALIGNMENT_RIGHT, 118.0)
+
+
+func _draw_pets_and_vehicles() -> void:
+	var pt_data: Dictionary = manager.store.data["pets"]
+	var vh_data: Dictionary = manager.store.data["vehicles"]
+	var active_kind: String = manager.store.active_pet()
+
+	# Left column: Campus Companion Pets
+	_txt(Vector2(174, 232), "校园萌宠伙伴  ·  抚摸 %d 次  ·  零食 %d 次" % [int(pt_data.get("pets_count", 0)), int(pt_data.get("treats", 0))], 24, GOLD)
+	for i in Pets.PET_ORDER.size():
+		var kind: String = String(Pets.PET_ORDER[i])
+		var spec: Dictionary = Pets.PET_SPECS[kind]
+		var adopted: bool = manager.store.is_pet_adopted(kind)
+		var is_act: bool = (active_kind == kind)
+		var aff: int = manager.store.pet_affinity(kind)
+		var lv: int = manager.store.pet_level(aff)
+		var title: String = manager.store.pet_title(aff)
+		var card := Rect2(172, 260 + i * 246, 756, 224)
+		var hot_card := focus_idx == i
+		_box(card, CARD_HOT if hot_card else CARD, GOLD if is_act else Color(MINT, 0.22), 16)
+
+		var badge_r := Rect2(card.position.x + 26, card.position.y + 24, 118, 36)
+		_box(badge_r, MINT if is_act else (GOLD if adopted else Color("415559")), Color.TRANSPARENT, 8)
+		var badge_txt := "同行中" if is_act else ("已领养" if adopted else "待领养")
+		_txt(Vector2(badge_r.position.x, badge_r.position.y + 25), badge_txt, 19, INK if (is_act or adopted) else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, badge_r.size.x)
+
+		_txt(Vector2(card.position.x + 162, card.position.y + 52), "%s  ·  %s" % [String(spec["name"]), String(spec["species"])], 28, PAPER)
+		_txt(Vector2(card.position.x + 28, card.position.y + 98), String(spec["desc"]), 19, DIM, CN, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 56.0)
+		_txt(Vector2(card.position.x + 28, card.position.y + 136), "亲密度  %d   ·   Lv.%d  %s" % [aff, lv, title], 21, GOLD)
+
+		var t_id := "pet_toggle_" + kind
+		var tr_btn := Rect2(card.position.x + 28, card.end.y - 68, 220, 48)
+		_hits[t_id] = tr_btn
+		var th := hover_id == t_id or hot_card
+		_box(tr_btn, GOLD if th else Color(MINT, 0.24), Color.TRANSPARENT, 10)
+		_txt(Vector2(tr_btn.position.x, tr_btn.position.y + 32), "送回休息" if is_act else ("召唤同行" if adopted else "领养并召唤"), 20, INK if th else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, tr_btn.size.x)
+
+		var f_id := "pet_treat_" + kind
+		var fr_btn := Rect2(card.position.x + 266, card.end.y - 68, 210, 48)
+		_hits[f_id] = fr_btn
+		var fh := hover_id == f_id
+		_box(fr_btn, MINT if fh else Color(GOLD, 0.22), Color.TRANSPARENT, 10)
+		_txt(Vector2(fr_btn.position.x, fr_btn.position.y + 32), "喂零食 (+15 亲密)", 19, INK if fh else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, fr_btn.size.x)
+
+	var tip_r := Rect2(172, 756, 756, 134)
+	_box(tip_r, Color(0.045, 0.095, 0.12, 0.85), Color(MINT, 0.16), 14)
+	_txt(Vector2(tip_r.position.x + 26, tip_r.position.y + 42), "小伙伴互动小贴士", 22, MINT)
+	_txt(Vector2(tip_r.position.x + 26, tip_r.position.y + 78), "·  靠近按 E 抚摸，按 F 喂零食；雨天会自动贴近躲雨", 18, PAPER)
+	_txt(Vector2(tip_r.position.x + 26, tip_r.position.y + 110), "·  在清湖划船或滑冰时，小伙伴会乖乖守在码头岸边等你", 18, DIM)
+
+	# Right column: Campus Vehicles (Scooter, Rowing Boat, Ice Skating)
+	_txt(Vector2(990, 232), "校园载具与湖畔活动  ·  滑板 %.0f m · 划船 %.0f m · 冰场 %.0f m" % [
+		float(vh_data.get("scooter_m", 0.0)),
+		float(vh_data.get("boat_m", 0.0)),
+		float(vh_data.get("skate_m", 0.0)),
+	], 21, MINT)
+
+	var sc_idx: int = Pets.PET_ORDER.size()
+	var sc_r := Rect2(990, 260, 758, 128)
+	_hits["vehicle_scooter"] = sc_r
+	var sc_hot := hover_id == "vehicle_scooter" or focus_idx == sc_idx
+	_box(sc_r, CARD_HOT if sc_hot else CARD, GOLD if sc_hot else Color(GOLD, 0.28), 16)
+	_txt(Vector2(sc_r.position.x + 26, sc_r.position.y + 46), "校园电动滑板车  （快捷键 X）", 26, PAPER)
+	_txt(Vector2(sc_r.position.x + 26, sc_r.position.y + 84), "随时展开，最高约 45 km/h · 累计骑行 %.0f m（%d 次）" % [float(vh_data.get("scooter_m", 0.0)), int(vh_data.get("scooter_rides", 0))], 18, DIM)
+	_txt(Vector2(sc_r.position.x + 26, sc_r.position.y + 110), "松开油门或步行时自动充电 · 当前电量 %d%%" % roundi(manager.vehicles.scooter_battery), 17, MINT)
+	var sc_btn := Rect2(sc_r.end.x - 170, sc_r.position.y + 38, 144, 52)
+	_box(sc_btn, GOLD if sc_hot else Color(GOLD, 0.24), Color.TRANSPARENT, 12)
+	_txt(Vector2(sc_btn.position.x, sc_btn.position.y + 34), "展开 / 收起", 20, INK if sc_hot else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, sc_btn.size.x)
+
+	_txt(Vector2(990, 428), "湖畔木船划行  （W/S 划桨 · A/D 转向 · E/Esc 上岸）", 21, PAPER)
+	for i in Vehicles.DOCKS.size():
+		var d: Dictionary = Vehicles.DOCKS[i]
+		var b_id := "vehicle_boat_%d" % i
+		var br := Rect2(990, 452 + i * 98, 758, 84)
+		_hits[b_id] = br
+		var b_hot := hover_id == b_id or focus_idx == sc_idx + 1 + i
+		_box(br, CARD_HOT if b_hot else CARD, MINT if b_hot else Color(MINT, 0.18), 14)
+		_txt(Vector2(br.position.x + 24, br.position.y + 38), String(d["name"]), 23, PAPER)
+		_txt(Vector2(br.position.x + 24, br.position.y + 66), "从岸边码头下水划船  ·  累计划行 %d 次" % int(vh_data.get("boat_trips", 0)), 17, DIM)
+		var bbtn := Rect2(br.end.x - 156, br.position.y + 18, 132, 48)
+		_box(bbtn, MINT if b_hot else Color(MINT, 0.22), Color.TRANSPARENT, 10)
+		_txt(Vector2(bbtn.position.x, bbtn.position.y + 32), "下水划船", 19, INK if b_hot else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, bbtn.size.x)
+
+	var sk_idx: int = sc_idx + 1 + Vehicles.DOCKS.size()
+	var sk_r := Rect2(990, 760, 758, 130)
+	_hits["vehicle_skate"] = sk_r
+	var sk_hot := hover_id == "vehicle_skate" or focus_idx == sk_idx
+	_box(sk_r, CARD_HOT if sk_hot else CARD, Color("bde6ff") if sk_hot else Color("bde6ff", 0.3), 16)
+	_txt(Vector2(sk_r.position.x + 26, sk_r.position.y + 46), "冬日清湖冰面溜冰  （季节预览）", 26, PAPER)
+	_txt(Vector2(sk_r.position.x + 26, sk_r.position.y + 82), "低摩擦压刃滑行 · 按 空格 施展花样旋转！", 18, Color("bde6ff"))
+	_txt(Vector2(sk_r.position.x + 26, sk_r.position.y + 110), "累计冰面滑行 %.0f m  ·  花样旋转 %d 次" % [float(vh_data.get("skate_m", 0.0)), int(vh_data.get("skate_tricks", 0))], 17, DIM)
+	var sk_btn := Rect2(sk_r.end.x - 170, sk_r.position.y + 39, 144, 52)
+	_box(sk_btn, Color("bde6ff") if sk_hot else Color("bde6ff", 0.25), Color.TRANSPARENT, 12)
+	_txt(Vector2(sk_btn.position.x, sk_btn.position.y + 34), "上冰畅滑", 20, INK if sk_hot else PAPER, CN, HORIZONTAL_ALIGNMENT_CENTER, sk_btn.size.x)
 
 
 func _draw_tour_and_compare() -> void:

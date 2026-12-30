@@ -241,6 +241,16 @@ func _draw():
 		var buff_w:float=CN.get_string_size(buff_txt,0,-1,17).x+28.
 		box(Vector2(right+6.-buff_w,152),Vector2(buff_w,32),GLASS,14)
 		txt(Vector2(right-8.,174),buff_txt,CN,17,SUN,2,false)
+	if game.activities and not game.flight.active and not game.activities.vehicles.is_active():
+		var pet_kind:String=game.activities.store.active_pet()
+		if pet_kind!="":
+			var pet_name:String="大橘" if pet_kind=="cat" else "阿黄"
+			var pet_lv:int=game.activities.store.pet_level(game.activities.store.pet_affinity(pet_kind))
+			var pet_txt:="同行萌宠  ·  %s Lv.%d"%[pet_name,pet_lv]
+			var pet_w:float=CN.get_string_size(pet_txt,0,-1,17).x+28.
+			var py_pill:float=192. if game.activities.store.buff_remaining()>0. else 152.
+			box(Vector2(right+6.-pet_w,py_pill),Vector2(pet_w,32),GLASS,14)
+			txt(Vector2(right-8.,py_pill+22.),pet_txt,CN,17,MINT,2,false)
 	if not game.session and game.folio.journal.unread and game.folio.journal.pages.is_empty() and game.clock<15.:
 		var fade=smoothstep(2.,2.6,game.clock)*(1.-smoothstep(13.,15.,game.clock))
 		var corner=Vector2(right-268.,160.-(1.-fade)*9.)
@@ -263,6 +273,7 @@ func _draw():
 		txt(Vector2(right,py),loc[3],SCRIPT,67,Color(PAPER,opacity),2)
 		txt(Vector2(right,py+44.),"吉林大学    /    "+loc[2],CN,24,Color(SUN,opacity),2)
 	if game.session and game.session.weapons and (game.session.weapons.aligned() or game.session.weapons.wheel):return
+	if game.activities and game.activities.vehicles.is_active():return
 	var context:bool=game.session!=null and not game.session.actions.is_empty()
 	if not context and game.doorway!="" and game.mode=="walk":
 		draw_action(Vector2(w*.5,h-156.),"进入"+game.doorway,false)
@@ -282,6 +293,13 @@ func _draw():
 		draw_action(Vector2(w*.5,h-156.),"定点投篮",true)
 	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.air_sports.glider_active and game.activities.air_sports.nearby_pad()>=0:
 		draw_action(Vector2(w*.5,h-156.),"滑翔翼起飞",true)
+	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.vehicles.is_active() and game.activities.vehicles.nearby_dock()>=0:
+		draw_action(Vector2(w*.5,h-156.),"冬日冰面溜冰" if game.climate.season==3 else "湖畔划船",game.climate.season!=3)
+	elif not context and game.mode=="walk" and not game.greet_ready and game.activities and not game.activities.vehicles.is_active() and game.activities.pets.nearby_pet()!="":
+		var pk:String=game.activities.pets.nearby_pet()
+		var p_adopted:bool=game.activities.store.is_pet_adopted(pk)
+		var p_name:String="大橘" if pk=="cat" else "阿黄"
+		draw_action(Vector2(w*.5,h-156.),("抚摸" if p_adopted else "领养")+p_name,false)
 	if game.mode=="scan":scan_card(w,h,game.phase)
 	var tip=""
 	if game.message_time>0:tip=game.message
