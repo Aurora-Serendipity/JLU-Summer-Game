@@ -28,15 +28,16 @@ func _draw():
 	draw_line(Vector2(91+tw,61),Vector2(91+tw,84),Color(GOLD,.72),1.5)
 	draw_string(CN,Vector2(113+tw,80),detail,0,-1,22,GOLD)
 	if room.session and room.session.phone_open():return
-	var tip:=Keys.label("run")+"   "+room.PACE_LABELS[room.pace_tier]+"     ·     "+Keys.label("map")+"   返回校园"
+	var tip: String = Keys.label("run")+"   "+str(room.PACE_LABELS[room.pace_tier])+"     ·     "+Keys.label("map")+"   返回校园"
 	if room.at_door() and (not room.session or room.session.actions.is_empty()):
 		tip=Keys.label("interact")+" / "+Keys.label("alternate")+"   出门     ·     "+tip
-	var w:=CN.get_string_size(tip,0,-1,22).x
-	var p:=size/scale_ui-Vector2(w+90.,95.)
+	var w: float = CN.get_string_size(tip,0,-1,22).x
+	var p: Vector2 = size/scale_ui-Vector2(w+90.,95.)
 	draw_style_box(style,Rect2(p,Vector2(w+42.,50.)))
 	draw_string(CN,p+Vector2(21,33),tip,0,-1,22,PAPER)
 	if room.notice_time>0. and room.notice!="":
-		var nw:=CN.get_string_size(room.notice,0,-1,22).x
-		var np:=Vector2((size.x/scale_ui-nw-46.)*.5,size.y/scale_ui-155.)
-		draw_style_box(style,Rect2(np,Vector2(nw+46.,49.)))
-		draw_string(CN,np+Vector2(23,32),room.notice,0,-1,22,PAPER)
+		var nw: float = CN.get_string_size(room.notice,0,-1,22).x
+		var nx: float = minf((size.x/scale_ui-nw-46.)*.5,p.x-nw-66.)
+		var np: Vector2 = Vector2(maxf(48.,nx),size.y/scale_ui-95.)
+		draw_style_box(style,Rect2(np,Vector2(nw+46.,50.)))
+		draw_string(CN,np+Vector2(23,33),room.notice,0,-1,22,PAPER)

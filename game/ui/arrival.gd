@@ -262,6 +262,7 @@ func _load_campus():
 		game.zoom=visit.zoom
 		game.clock=visit.clock
 		game.hud.visible=visit.hud
+		game.pace_tier=clampi(int(visit.get("pace_tier",0)),0,game.PACE_SPEEDS.size()-1)
 		if not session:game.street.restore_bikes(visit.bikes)
 		game.photo.timeline=visit.timeline
 		game.photo.grid=visit.grid
@@ -336,6 +337,7 @@ func _enter(title:String,restoring:=false):
 	visit={
 		"title":title,"point":Vector2(p.x,-p.z),"yaw":game.yaw,"pitch":game.pitch,
 		"zoom":game.zoom,"clock":game.clock,"hud":game.hud.visible,"hour":c.hour,
+		"pace_tier":game.pace_tier,
 		"season":c.season,"weather":c.weather,"rate":c.rate,"auto_season":c.auto_season,
 		"ev":c.ev,"wetness":c.wetness,
 		"bikes":{} if session else game.street.parked_bikes(),

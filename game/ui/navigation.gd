@@ -3,8 +3,6 @@ extends Control
 signal accepted(action:String)
 signal changed
 const Keys=preload("res://ui/bindings.gd")
-const OWNER_FILE:="user://owner/after-debug.key"
-const OWNER_DIGEST:="0f6caaa9eac2bc70c61f7770a1d9d6b288991de71684f90b36096d582da95095"
 const KEY_ROWS:=8
 const FIELD:=Rect2(0,0,1920,1080)
 const BACK:=Rect2(126,79,157,55)

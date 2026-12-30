@@ -6,9 +6,11 @@ const Steps=[preload("res://sound/tile0.wav"),preload("res://sound/tile1.wav"),
 	preload("res://sound/tile2.wav"),preload("res://sound/tile3.wav")]
 const EYE=1.62
 const PACE_SPEEDS := [1.68, 3.15, 4.6]
+const PACE_STRIDES := [0.72, 1.05, 1.35]
 const PACE_LABELS := ["步行", "慢跑", "疾跑"]
 var pace_tier := 0
 var _run_held := false
+var _flight_held := false
 var notice := ""
 var notice_time := 0.
 var visit:Dictionary
@@ -34,6 +36,7 @@ var checking:=OS.get_cmdline_user_args().has("--check")
 func prepare(state:Dictionary,settings)->bool:
 	visit=state
 	prefs=settings
+	pace_tier=clampi(int(visit.get("pace_tier",0)),0,PACE_SPEEDS.size()-1)
 	site=Doors.SITES[visit.title]
 	if geometry.read_file(site[0]):return true
 	for child in [geometry,light,cam,avatar,hud,score,foot]:child.free()
@@ -109,6 +112,7 @@ func _unhandled_input(event):
 		elif Bindings.matches(event,"flight"):
 			notice="室内暂不支持放飞无人机，请出门后再试"
 			notice_time=2.0
+			_flight_held=true
 			get_viewport().set_input_as_handled()
 		elif Bindings.matches(event,"music"):
 			prefs.set_music(not prefs.values[4])
@@ -135,8 +139,12 @@ func _update_clock():
 	for dial in geometry.clocks:
 		dial.text="%02d:%02d:%02d"%[t/3600,t/60%60,t%60]
 
+func _key(k:Key)->bool:
+	return Input.is_physical_key_pressed(k) or Input.is_key_pressed(k)
+
 func cycle_pace():
 	pace_tier=(pace_tier+1)%PACE_SPEEDS.size()
+	visit["pace_tier"]=pace_tier
 	notice="移动模式  ·  "+PACE_LABELS[pace_tier]
 	notice_time=1.8
 
@@ -150,14 +158,22 @@ func _physics_process(dt):
 		if int(visit.hour*60)!=int(previous*60):light.set_time(visit.hour)
 		if session.phone_open():
 			_run_held=Bindings.held("run")
+			_flight_held=Bindings.held("flight")
 			return
 	else:
 		_advance_time(dt)
 	if not checking and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		_run_held=Bindings.held("run")
+		_flight_held=Bindings.held("flight")
 		return
+	var mod: bool = _key(KEY_CTRL) or _key(KEY_ALT) or _key(KEY_META)
+	var flight_now: bool = Bindings.held("flight") and not mod
+	if flight_now and not _flight_held:
+		notice="室内暂不支持放飞无人机，请出门后再试"
+		notice_time=2.0
+	_flight_held=flight_now
 	var run_now: bool = Bindings.held("run")
-	if run_now and not _run_held:
+	if run_now and not _run_held and not mod:
 		cycle_pace()
 	_run_held=run_now
 	var look:=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
@@ -190,8 +206,9 @@ func walk(velocity:Vector3,dt:float):
 	else:
 		avatar.position.y=hit.position.y
 	distance+=avatar.position.distance_to(before)
-	if distance>.72 and DisplayServer.get_name()!="headless":
-		distance-=.72
+	var stride_len: float = PACE_STRIDES[pace_tier]
+	if distance>stride_len and DisplayServer.get_name()!="headless":
+		distance-=stride_len
 		foot.stream=Steps[step%Steps.size()]
 		foot.play()
 		step+=1

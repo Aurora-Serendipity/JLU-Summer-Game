@@ -72,7 +72,7 @@ static func deadline(s,minute:float):
 				s.post("小满  ·  窗边的音箱不见了。看到请联系我。")
 			if d.rain and not d.room:
 				var key:=preload("res://ui/bindings.gd").label("run")
-				s.post("阿沅  ·  收幕了！按住 "+key+" 跑步或骑车，18:50 前到敬信借场。")
+				s.post("阿沅  ·  收幕了！按 "+key+" 切快跑或骑车，18:50 前到敬信借场。")
 			elif d.rain:s.post("阿沅  ·  雨来了，幸好提前借了教室。")
 			elif d.box=="owner":s.post("小满  ·  我往餐厅门口东边走了，要借音箱来找我。")
 		RESERVE:

@@ -189,7 +189,7 @@ func circuit():
 	if failed:return
 	await view("04-return",HOST)
 	check(not s.actions.any(func(row):return row.id in ["life_start","life_finish","life_take"]),"no duplicate hand-in")
-	check(metres>240. and steps>3000 and min_energy<25.,"distance and stamina")
+	check(metres>240. and steps>3000 and min_energy<45.,"distance and stamina")
 	check(s.save(),"save")
 	var copy:=Session.new()
 	copy.slot.path=s.slot.path

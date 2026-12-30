@@ -62,6 +62,7 @@ static func label(action: String) -> String:
 	var k := code(action)
 	if k == KEY_SPACE: return "空格"
 	if k == KEY_SHIFT: return "Shift"
+	if k == KEY_CAPSLOCK: return "Caps"
 	if k >= KEY_F1 and k <= KEY_F12: return "F%d" % (k - KEY_F1 + 1)
 	return String.chr(k)
 

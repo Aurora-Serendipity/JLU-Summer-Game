@@ -238,6 +238,7 @@ func _physics_process(dt):
 		session.tick(dt)
 		return
 	clock+=dt
+	var tools = session.weapons if session else null
 	var window_focused: bool = headless_test or get_window().has_focus()
 	if not window_focused:
 		_flight_held=Bindings.held("flight")
@@ -245,6 +246,8 @@ func _physics_process(dt):
 		if flight.active:
 			flight.hover()
 			return
+	elif tools and tools.wheel:
+		_flight_held=Bindings.held("flight")
 	else:
 		var flight_now: bool = Bindings.held("flight") and not (key(KEY_ALT) or key(KEY_META) or (key(KEY_CTRL) and not flight.active))
 		if flight_now and not _flight_held and not (stride and stride.airborne):
@@ -270,14 +273,14 @@ func _physics_process(dt):
 		float(Bindings.held("backward"))-float(Bindings.held("forward"))
 	).limit_length()
 	var pan=Vector2(float(key(KEY_LEFT))-float(key(KEY_RIGHT)),float(key(KEY_UP))-float(key(KEY_DOWN)))
-	var tools=session.weapons if session else null
 	if tools and tools.wheel:
 		_run_held=Bindings.held("run")
 		pan=Vector2.ZERO
 		move=Vector2.ZERO
 	elif mode=="walk":
 		var run_now: bool = Bindings.held("run")
-		if run_now and not _run_held:
+		var run_mod: bool = key(KEY_CTRL) or key(KEY_ALT) or key(KEY_META)
+		if window_focused and run_now and not _run_held and not run_mod:
 			cycle_pace()
 		_run_held=run_now
 		if tools and tools.scoped():pan/=tools.scope_power()
@@ -477,7 +480,8 @@ func approach(dt:float):
 func walk(wanted:Vector3,dt:float,automatic:=false):
 	wanted=boundary.guide(avatar.position,wanted,false)
 	if stride and not automatic:wanted=stride.prepare(self,wanted,dt)
-	avatar.velocity=avatar.velocity.move_toward(wanted,dt*(4.8 if stride and stride.airborne else 13.))
+	var ground_accel: float = lerpf(13., 22., smoothstep(1.8, 8.2, maxf(wanted.length(), avatar.velocity.length())))
+	avatar.velocity=avatar.velocity.move_toward(wanted,dt*(4.8 if stride and stride.airborne else ground_accel))
 	if automatic or wanted.length_squared()<.001 and avatar.velocity.length()<.11:avatar.velocity=wanted
 	avatar.velocity.y=0.
 	if wanted.length_squared()>.002:
@@ -614,7 +618,7 @@ func follow(dt:float):
 	shoulder=lerpf(shoulder,lateral,alpha)
 	boom=lerpf(boom,distance,alpha)
 	focus=focus.lerp(avatar.position,1.-exp(-dt*(10.1 if riding else 17.8)))
-	var fov:float=tools.fov() if tools else 54.+fast*7.2+run_fast*5.5-(7. if close else 0.)
+	var fov:float=tools.fov() if tools and (tools.slot!=0 or tools.aim>0.) else 54.+fast*7.2+run_fast*5.5-(7. if close else 0.)
 	cam.fov=fov if tools and tools.scoped() else lerpf(cam.fov,fov,alpha)
 	var rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
 	var origin=focus+Vector3.UP*elevator

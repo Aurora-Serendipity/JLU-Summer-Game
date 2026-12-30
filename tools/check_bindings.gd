@@ -60,6 +60,8 @@ func run():
 	for action in Keys.ACTIONS:
 		check(Keys.code(action) == Keys.DEFAULTS[action], "Unexpected initial binding")
 	check(Keys.label("brake") == "空格" and Keys.label("run") == "Shift", "Modifier label")
+	check(Keys.assign("run", KEY_CAPSLOCK).is_empty() and Keys.label("run") == "Caps", "CapsLock label")
+	check(Keys.assign("run", KEY_SHIFT).is_empty(), "Restore Shift after CapsLock")
 	check(Keys.assign("map", KEY_E).contains(Keys.ACTIONS.interact), "Conflict feedback")
 	for k in [KEY_NONE, KEY_ESCAPE, KEY_ENTER, KEY_HOME, KEY_UP, KEY_TAB, KEY_CTRL]:
 		check(not Keys.assign("map", k).is_empty(), "Reserved key accepted")
