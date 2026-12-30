@@ -365,9 +365,9 @@ func _draw_gear_settings() -> void:
 	_txt(Vector2(990, 520), "调查地标（点击快速前往现场）", 24, SPECTRAL)
 	for i in Codex.LANDMARK_HINTS.size():
 		var lm: Dictionary = Codex.LANDMARK_HINTS[i]
-		var mr := Rect2(990, 548 + i * 68, 758, 58)
+		var mr := Rect2(990, 548 + i * 58, 758, 50)
 		var mid := "mark_%d" % i
 		_hits[mid] = mr
 		_box(mr, CARD_HOT if hover_id == mid else CARD, SPECTRAL if hover_id == mid else Color(PAPER, 0.12), 10)
-		_txt(Vector2(mr.position.x + 22, mr.position.y + 37), String(lm["name"]), 21, PAPER)
-		_txt(Vector2(mr.end.x - 420, mr.position.y + 36), String(lm["tip"]), 16, SPECTRAL, CN, HORIZONTAL_ALIGNMENT_RIGHT, 398.0)
+		_txt(Vector2(mr.position.x + 22, mr.position.y + 32), String(lm["name"]), 20, PAPER)
+		_txt(Vector2(mr.end.x - 420, mr.position.y + 31), String(lm["tip"]), 16, SPECTRAL, CN, HORIZONTAL_ALIGNMENT_RIGHT, 398.0)

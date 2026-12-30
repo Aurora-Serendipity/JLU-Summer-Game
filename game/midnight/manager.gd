@@ -6,6 +6,7 @@ const Codex := preload("res://midnight/codex.gd")
 const Atmosphere := preload("res://midnight/atmosphere.gd")
 const Tools := preload("res://midnight/tools.gd")
 const Board := preload("res://midnight/board.gd")
+const Doors := preload("res://interiors/doors.gd")
 const CN := preload("res://ui/han.ttf")
 const NUM := preload("res://ui/barlowcondensed.ttf")
 
@@ -29,6 +30,7 @@ var atmosphere = Atmosphere.new()
 var tools = Tools.new()
 var board = Board.new()
 var overlay := Control.new()
+var _beacons_root := Node3D.new()
 var _sfx: Dictionary = {}
 var _autosave_timer := 0.0
 
@@ -54,6 +56,9 @@ func setup(g, canvas_layer: CanvasLayer, gentle := false, continue_save := false
 	board.game = g
 	board.manager = self
 	canvas_layer.add_child(board)
+
+	add_child(_beacons_root)
+	_build_door_beacons()
 
 	for sfx_name in SFX_FILES:
 		var player := AudioStreamPlayer.new()
@@ -227,10 +232,70 @@ func _draw_overlay() -> void:
 		var pair: Array = items[i]
 		overlay.draw_string(CN, Vector2(strip.position.x + 14.0 + i * 134.0, strip.position.y + 25.0), String(pair[0]), HORIZONTAL_ALIGNMENT_CENTER, 126.0, 15, pair[1])
 
-	# Contextual UV clue prompt
-	var uv_id: String = tools.nearby_uv_clue()
-	if uv_id != "":
-		var pr := Rect2(w * 0.5 - 125.0, h - 142.0, 250.0, 48.0)
-		sb.border_color = VIOLET
-		overlay.draw_style_box(sb, pr)
-		overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 31.0), "E  查验紫外痕迹", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, VIOLET)
+	# Contextual doorway or UV clue prompt
+	if game.doorway != "":
+		var dr := Rect2(w * 0.5 - 155.0, h - 142.0, 310.0, 48.0)
+		sb.border_color = CRIMSON
+		overlay.draw_style_box(sb, dr)
+		overlay.draw_string(CN, Vector2(dr.position.x, dr.position.y + 31.0), "E  进入" + String(game.doorway), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x, 20, GOLD)
+	else:
+		var uv_id: String = tools.nearby_uv_clue()
+		if uv_id != "":
+			var pr := Rect2(w * 0.5 - 125.0, h - 142.0, 250.0, 48.0)
+			sb.border_color = VIOLET
+			overlay.draw_style_box(sb, pr)
+			overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 31.0), "E  查验紫外痕迹", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, VIOLET)
+
+
+func _build_door_beacons() -> void:
+	for c in _beacons_root.get_children():
+		c.queue_free()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.92, 0.28, 0.28, 0.72)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	for title in Doors.MIDNIGHT_SITES:
+		var site: Array = Doors.MIDNIGHT_SITES[title]
+		var pos := Vector3(float(site[2]), 0.0, -float(site[3]))
+		pos.y = game.town.level(pos)
+		var g := Node3D.new()
+		g.position = pos
+		_beacons_root.add_child(g)
+
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.85
+		tm.outer_radius = 1.02
+		ring.mesh = tm
+		ring.material_override = mat
+		ring.position.y = 0.06
+		ring.scale = Vector3(1.0, 0.12, 1.0)
+		g.add_child(ring)
+
+		var pillar := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.06
+		cm.bottom_radius = 0.18
+		cm.height = 2.6
+		pillar.mesh = cm
+		var p_mat := StandardMaterial3D.new()
+		p_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		p_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		p_mat.albedo_color = Color(0.95, 0.30, 0.30, 0.22)
+		pillar.material_override = p_mat
+		pillar.position.y = 1.3
+		g.add_child(pillar)
+
+		var lbl := Label3D.new()
+		lbl.font = CN
+		lbl.font_size = 38
+		lbl.pixel_size = 0.0042
+		lbl.outline_size = 8
+		lbl.modulate = Color("ff8888")
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.position.y = 2.15
+		lbl.text = String(title) + "\n[E 进入]"
+		lbl.visibility_range_end = 42.0
+		g.add_child(lbl)

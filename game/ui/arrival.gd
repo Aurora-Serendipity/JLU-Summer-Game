@@ -84,6 +84,10 @@ func _input(event):
 		if game.midnight.handle_input(event):
 			get_viewport().set_input_as_handled()
 			return
+	if room and room.indoor_horror and room.indoor_horror.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
+		if room.indoor_horror.handle_input(event):
+			get_viewport().set_input_as_handled()
+			return
 	if room and room.indoor_life and room.indoor_life.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
 		if room.indoor_life.handle_input(event):
 			get_viewport().set_input_as_handled()
@@ -309,7 +313,8 @@ func _load_campus():
 		game.photo.quality=visit.quality
 		game.photo.last_photo=visit.last_photo
 		if game.travel_to(visit.point,visit.yaw)<0.:
-			game.travel_to(Doors.threshold(Doors.SITES[visit.title]),visit.yaw)
+			var fallback_site:Array=Doors.site_for(visit.title)
+			if not fallback_site.is_empty():game.travel_to(Doors.threshold(fallback_site),visit.yaw)
 		game.pitch=visit.pitch
 		game.follow(2.)
 		game.inform("已返回  ·  "+visit.title)
@@ -377,7 +382,7 @@ func _enter(title:String,restoring:=false):
 	visit={
 		"title":title,"point":Vector2(p.x,-p.z),"yaw":game.yaw,"pitch":game.pitch,
 		"zoom":game.zoom,"clock":game.clock,"hud":game.hud.visible,"hour":c.hour,
-		"pace_tier":game.pace_tier,
+		"pace_tier":game.pace_tier,"midnight":midnight_mode,
 		"season":c.season,"weather":c.weather,"rate":c.rate,"auto_season":c.auto_season,
 		"ev":c.ev,"wetness":c.wetness,
 		"bikes":{} if session else game.street.parked_bikes(),
@@ -386,8 +391,10 @@ func _enter(title:String,restoring:=false):
 		"timeline":game.photo.timeline,"quality":game.photo.quality,
 		"grid":game.photo.grid,"last_photo":game.photo.last_photo,
 	}
+	var dest_site:Array=Doors.site_for(title)
 	game.waiting_for_intro=true
-	menu.destination=title+"  /  "+Doors.SITES[title][1]
+	menu.destination=title+"  /  "+str(dest_site[1])
+	if game.midnight:game.midnight.save_progress()
 	await _cover()
 	if closing:return
 	# Load and check the small room file before giving up the outdoor world.
@@ -399,6 +406,8 @@ func _enter(title:String,restoring:=false):
 		game.inform("无法读取室内场景")
 		_reveal(.25)
 		return
+	if midnight_mode and game.midnight:
+		midnight_continue=true
 	if session:
 		if not restoring:
 			session.depart(Doors.SITES[title][0])

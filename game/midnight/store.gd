@@ -22,6 +22,9 @@ static func _defaults() -> Dictionary:
 		"contradictions": [],
 		"anomalies_captured": [],
 		"frequencies_tuned": [],
+		"rooms_visited": [],
+		"anomalies_seen": [],
+		"loop_cleared": false,
 		"ending": "",
 		"player_pos": [6.0, 248.0],
 		"player_yaw": 0.0,
@@ -62,7 +65,7 @@ func _merge_valid(parsed: Dictionary) -> void:
 	if parsed.get("player_pos") is Array and (parsed["player_pos"] as Array).size() >= 2:
 		var pp: Array = parsed["player_pos"]
 		data["player_pos"] = [float(pp[0]), float(pp[1])]
-	for key in ["clues", "rules_found", "contradictions", "anomalies_captured", "frequencies_tuned"]:
+	for key in ["clues", "rules_found", "contradictions", "anomalies_captured", "frequencies_tuned", "rooms_visited", "anomalies_seen"]:
 		if parsed.get(key) is Array:
 			var arr: Array = []
 			for item in parsed[key]:
@@ -70,6 +73,7 @@ func _merge_valid(parsed: Dictionary) -> void:
 				if s != "" and not arr.has(s):
 					arr.append(s)
 			data[key] = arr
+	data["loop_cleared"] = bool(parsed.get("loop_cleared", false))
 
 
 func has_save() -> bool:
@@ -153,4 +157,17 @@ func set_sanity(val: float) -> void:
 func save_position(pos: Vector3, yaw: float) -> void:
 	data["player_pos"] = [pos.x, -pos.z]
 	data["player_yaw"] = yaw
+	save()
+
+
+func mark_room_visited(id: String) -> bool:
+	return _add_unique("rooms_visited", id)
+
+
+func record_anomaly_seen(id: String) -> bool:
+	return _add_unique("anomalies_seen", id)
+
+
+func set_loop_cleared(ok: bool) -> void:
+	data["loop_cleared"] = ok
 	save()

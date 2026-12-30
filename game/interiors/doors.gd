@@ -14,14 +14,27 @@ const SITES := {
 	"萃文教学楼": ["cuiwen","第五阶梯教室", -738.32,763.68,-9.,-9.,.65],
 }
 
+const MIDNIGHT_SITES := {
+	"鼎新旧广播站": ["radio_studio","23:47 旧校广播机房", 0.0,245.0,180.,0.,0.],
+	"中心图书馆 B1": ["archive_b1","B1 密集书库", -926.60,1045.23,-34.4,-124.4,5.5],
+	"第三教学楼回廊": ["loop_hall","23:47 异常循环走廊", -930.34,1228.48,-33.5,146.5,4.1],
+	"唐敖庆地下室": ["lab_b1","地下旧仪器室", -1140.0,900.0,0.,0.,0.],
+}
+
+static func site_for(title:String)->Array:
+	if SITES.has(title):return SITES[title]
+	if MIDNIGHT_SITES.has(title):return MIDNIGHT_SITES[title]
+	return []
+
 static func threshold(site:Array)->Vector2:
 	return Vector2(site[2],site[3])
 
 static func nearby(game)->String:
 	var p:Vector3=game.avatar.position
 	var point:=Vector2(p.x,-p.z)
-	for title in SITES:
-		var site:Array=SITES[title]
+	var table:Dictionary=MIDNIGHT_SITES if game.midnight!=null else SITES
+	for title in table:
+		var site:Array=table[title]
 		var offset:=(point-threshold(site)).rotated(-deg_to_rad(site[4]))
 		if absf(offset.x)>3.2 or offset.y< -2.1 or offset.y>2.4:continue
 		var target:=Vector3(site[2],0.,-site[3])

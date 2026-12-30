@@ -9,6 +9,12 @@ var last_season:=-1
 var garden=preload("res://interiors/garden.gd").new()
 var weather_fx:MultiMeshInstance3D
 var rain:AudioStreamPlayer
+var lamps:Array[SpotLight3D]=[]
+var _horror_mode:=false
+var _flicker_seed:=0.
+var _emergency_lights:Array[OmniLight3D]=[]
+var _base_energies:Array[float]=[]
+var _override_red:=false
 
 func setup(site:Array,bounds:AABB,state:Dictionary):
 	visit=state
@@ -61,6 +67,10 @@ func setup(site:Array,bounds:AABB,state:Dictionary):
 			lamp.shadow_enabled=(x+z)%2==0
 			lamp.shadow_blur=2.7
 			add_child(lamp)
+			lamps.append(lamp)
+	_horror_mode=bool(visit.get("midnight",false))
+	if _horror_mode:
+		_setup_horror_lights(site,bounds)
 	if site[0]=="law":
 		# Bounce from the long strip under the timber wall units.
 		for z in [-7.8,-4.4,-1.,1.3,5.,8.]:
@@ -120,3 +130,83 @@ func set_time(hour:float):
 	if last_season!=visit.season:
 		last_season=visit.season
 		garden.season_changed(last_season)
+	if _horror_mode:
+		_apply_horror_env()
+
+func _setup_horror_lights(site:Array,bounds:AABB):
+	for lamp in lamps:
+		lamp.light_color=Color("9eb8d6")
+		lamp.light_energy=.68 if site[0]=="loop_hall" else .58
+		lamp.spot_range=11.0
+	var id:String=site[0]
+	var specs:Array=[]
+	if id=="radio_studio":
+		specs=[
+			[Vector3(0.,2.55,-2.75),Color("ff4444"),1.55,6.2],
+			[Vector3(0.,1.55,-0.25),Color("ffba6b"),1.25,5.0],
+			[Vector3(0.,2.25,5.2),Color("ff5544"),0.65,4.2],
+		]
+	elif id=="archive_b1":
+		specs=[
+			[Vector3(0.,2.55,-8.1),Color("ff4242"),1.45,7.2],
+			[Vector3(-3.8,1.95,6.2),Color("62eb96"),0.85,4.6],
+			[Vector3(0.,2.25,7.8),Color("ff4a4a"),0.65,4.2],
+		]
+	elif id=="loop_hall":
+		specs=[
+			[Vector3(0.,2.7,-15.6),Color("ff3d3d"),1.55,8.0],
+			[Vector3(0.,2.7,15.6),Color("4ee09e"),0.95,6.0],
+		]
+	elif id=="lab_b1":
+		specs=[
+			[Vector3(0.,2.9,-4.2),Color("ff3b3b"),1.55,7.6],
+			[Vector3(-2.4,1.35,0.2),Color("52f59a"),0.85,4.8],
+			[Vector3(2.4,1.35,0.2),Color("52f59a"),0.85,4.8],
+		]
+	for sp in specs:
+		var omni:=OmniLight3D.new()
+		omni.position=sp[0]
+		omni.light_color=sp[1]
+		omni.light_energy=sp[2]
+		omni.omni_range=sp[3]
+		omni.light_specular=.22
+		add_child(omni)
+		_emergency_lights.append(omni)
+		_base_energies.append(float(sp[2]))
+
+func _apply_horror_env():
+	sun.light_energy=0.
+	sun.shadow_enabled=false
+	env.ambient_light_color=Color("425474")
+	env.ambient_light_energy=.22
+	env.tonemap_exposure=.92
+	env.fog_enabled=true
+	env.fog_density=.018
+	env.fog_light_color=Color("1c080c") if _override_red else Color("111b2a")
+	env.fog_light_energy=.24
+	env.glow_intensity=.58
+	env.glow_hdr_threshold=.95
+	sky.sky_top_color=Color("070a12")
+	sky.sky_horizon_color=Color("141a26")
+	sky.ground_horizon_color=Color("0a0d14")
+	sky.sky_energy_multiplier=.2
+
+func set_anomaly_red_flood(enabled:bool):
+	_override_red=enabled
+	if not _horror_mode:return
+	for lamp in lamps:
+		lamp.light_color=Color("ff3b3b") if enabled else Color("9eb8d6")
+		lamp.light_energy=.82 if enabled else .68
+	_apply_horror_env()
+
+func _process(dt:float):
+	if not _horror_mode:return
+	_flicker_seed+=dt
+	for i in lamps.size():
+		var wave:float=sin(_flicker_seed*3.7+float(i)*2.1)*0.5+0.5
+		var dip:float=0.68 if sin(_flicker_seed*11.3+float(i)*4.3)>0.92 else 1.0
+		var base_e:float=0.82 if _override_red else (0.68 if visit.get("title","")=="第三教学楼回廊" else 0.58)
+		lamps[i].light_energy=base_e*(0.86+0.14*wave)*dip
+	for j in _emergency_lights.size():
+		var pulse:float=0.80+0.20*sin(_flicker_seed*2.4+float(j)*1.7)
+		_emergency_lights[j].light_energy=_base_energies[j]*pulse

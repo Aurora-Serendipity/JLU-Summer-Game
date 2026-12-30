@@ -118,6 +118,10 @@ const CLUES := {
 	"clue_spec_clock": {"title": "悬空的 23:47 虚影钟", "source": "幽影相机 · 鼎新广场", "summary": "肉眼无法察觉的半透明时钟，凝固在 1998 年暴雨夜停播的那一分钟。"},
 	"clue_spec_tower": {"title": "湖心倒悬信号塔", "source": "幽影相机 · 北清湖", "summary": "湖面下的倒影竟是旧广播发射塔，难怪所有频段都在清湖附近增强。"},
 	"clue_spec_lantern": {"title": "清湖桥提灯轮廓", "source": "幽影相机 · 清湖桥", "summary": "提着旧式黄灯的值班人影没有恶意，似乎正试图把后来者引向图书馆。"},
+	"clue_studio_tape": {"title": "1998 备用磁带录音", "source": "室内 · 鼎新旧广播站", "summary": "旧磁带记录着停播当晚的警告：“不要相信湖面传来的回响，真正的电源在地下室。”"},
+	"clue_archive_log": {"title": "B1 书库旧值班日志", "source": "室内 · 中心图书馆 B1", "summary": "泛黄的日志证实 B1 的红灯是安全信标，引导迷途者找到唐敖庆地下的实验记录。"},
+	"clue_loop_cleared": {"title": "突破 23:47 异常回廊", "source": "室内 · 第三教学楼回廊", "summary": "在 4 轮辨识中看穿了异常循环走廊，校园时间似乎开始出现细微松动。"},
+	"clue_lab_resonator": {"title": "声学共振仪源头记录", "source": "室内 · 唐敖庆地下室", "summary": "共振参数锁死在 94.7 MHz / Δt = 23:47，这正是整场清湖回响的核心装置。"},
 }
 
 const RULES := {
@@ -128,6 +132,9 @@ const RULES := {
 	"rule_archive_a": {"code": "守则 A3", "source": "UV 借阅单", "text": "B1 密集书库没有红灯，听见滑轨声必须立刻熄灭手电。"},
 	"rule_archive_b": {"code": "守则 B3", "source": "FM 101.3", "text": "若 B1 书库亮起红灯，请保持手电常亮，那是唯一安全的光。"},
 	"rule_hall_a": {"code": "守则 A4", "source": "UV 门廊字迹", "text": "若教学楼挂钟开始倒走，说明你正位于异常循环走廊中。"},
+	"rule_studio_note": {"code": "手记 C1", "source": "广播站磁带", "text": "1998 年的值班员留下口信：湖面的回响来自地下共振装置。"},
+	"rule_archive_b1_note": {"code": "手记 C2", "source": "B1 值班日志", "text": "书库红灯实为应急安全信标，绝不可因恐慌而彻底熄灯。"},
+	"rule_lab_note": {"code": "手记 C3", "source": "地下仪器室", "text": "只有切断或改写 94.7 MHz 共振参数，才能终止 23:47 循环。"},
 }
 
 const CONTRADICTIONS := [
@@ -158,11 +165,12 @@ const CONTRADICTIONS := [
 ]
 
 const LANDMARK_HINTS := [
-	{"name": "鼎新广场", "at": Vector2(6.0, 255.0), "tip": "UV 告示 & 上空 23:47 虚影钟"},
-	{"name": "北清湖岸", "at": Vector2(86.0, 569.0), "tip": "UV 脚印 & FM 94.7 倒悬塔"},
+	{"name": "鼎新旧广播站", "at": Vector2(0.0, 245.0), "tip": "按 E 进入机房 · 查验 1998 磁带"},
+	{"name": "北清湖岸", "at": Vector2(86.0, 569.0), "tip": "UV 脚印 · FM 94.7 · 倒悬塔"},
 	{"name": "清湖桥", "at": Vector2(68.0, 642.0), "tip": "幽影相机拍摄提灯轮廓"},
-	{"name": "中心图书馆", "at": Vector2(-910.0, 1020.0), "tip": "UV 借阅单 & FM 101.3"},
-	{"name": "第三教学楼", "at": Vector2(-940.0, 1165.0), "tip": "UV 粉笔警告 & FM 106.5"},
+	{"name": "中心图书馆 B1", "at": Vector2(-926.60, 1045.23), "tip": "按 E 进入 B1 密集书库"},
+	{"name": "第三教学楼回廊", "at": Vector2(-930.34, 1228.48), "tip": "按 E 进入 23:47 异常循环走廊"},
+	{"name": "唐敖庆地下室", "at": Vector2(-1140.0, 900.0), "tip": "按 E 进入地下旧仪器室"},
 ]
 
 

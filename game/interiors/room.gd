@@ -22,7 +22,8 @@ var light=preload("res://interiors/daylight.gd").new()
 var cam:=Camera3D.new()
 var avatar:=CharacterBody3D.new()
 var hud=preload("res://interiors/sign.gd").new()
-var indoor_life=preload("res://activities/indoor_life.gd").new()
+var indoor_life
+var indoor_horror
 var score:=AudioStreamPlayer.new()
 var foot:=AudioStreamPlayer.new()
 var active:=false
@@ -38,8 +39,8 @@ func prepare(state:Dictionary,settings)->bool:
 	visit=state
 	prefs=settings
 	pace_tier=clampi(int(visit.get("pace_tier",0)),0,PACE_SPEEDS.size()-1)
-	site=Doors.SITES[visit.title]
-	if geometry.read_file(site[0]):return true
+	site=Doors.site_for(visit.title)
+	if not site.is_empty() and geometry.read_file(site[0]):return true
 	for child in [geometry,light,cam,avatar,hud,score,foot]:child.free()
 	return false
 
@@ -73,8 +74,14 @@ func _ready():
 	hud.room=self
 	layer.add_child(hud)
 	hud.visible=visit.hud
-	add_child(indoor_life)
-	indoor_life.setup(self,layer)
+	if visit.get("midnight",false):
+		indoor_horror=preload("res://midnight/indoor_horror.gd").new()
+		add_child(indoor_horror)
+		indoor_horror.setup(self,layer)
+	else:
+		indoor_life=preload("res://activities/indoor_life.gd").new()
+		add_child(indoor_life)
+		indoor_life.setup(self,layer)
 	add_child(foot)
 	foot.volume_db=-21.
 	add_child(score)
@@ -95,6 +102,9 @@ func place_camera(index:int):
 
 func apply_settings():
 	sensitivity=prefs.SPEEDS[prefs.values[5]]
+	if indoor_horror:
+		score.stop()
+		return
 	if prefs.values[4] and not score.playing and DisplayServer.get_name()!="headless":score.play()
 	score.stream_paused=not prefs.values[4]
 
@@ -104,6 +114,9 @@ func _notification(what):
 
 func _unhandled_input(event):
 	if not active:return
+	if indoor_horror and indoor_horror.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if indoor_life and indoor_life.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -141,6 +154,9 @@ func at_door()->bool:
 	return false
 
 func _update_clock():
+	if visit.get("midnight",false) and site[0]!="loop_hall":
+		for dial in geometry.clocks:dial.text="23:47:00"
+		return
 	var t:=int(visit.hour*3600.)
 	for dial in geometry.clocks:
 		dial.text="%02d:%02d:%02d"%[t/3600,t/60%60,t%60]
@@ -157,6 +173,8 @@ func cycle_pace():
 func _physics_process(dt):
 	if not active:return
 	notice_time=maxf(0.,notice_time-dt)
+	if indoor_horror:
+		indoor_horror.tick(dt)
 	if indoor_life:
 		indoor_life.tick(dt)
 		if indoor_life.blocks_movement():

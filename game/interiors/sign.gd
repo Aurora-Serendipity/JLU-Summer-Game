@@ -16,6 +16,7 @@ func _process(_dt):
 	queue_redraw()
 
 func _draw():
+	if room.indoor_horror!=null:return
 	var scale_ui:=minf(size.x/1920.,size.y/1080.)
 	if scale_ui<=0:return
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*scale_ui)
