@@ -9,7 +9,11 @@ var game
 var room
 var visit:={}
 const Campaign=preload("res://after/session.gd")
+const MidnightStore=preload("res://midnight/store.gd")
 var session
+var midnight_mode:=false
+var midnight_gentle:=false
+var midnight_continue:=false
 const Doors=preload("res://interiors/doors.gd")
 var ambience:AudioStreamPlayer
 var busy:=false
@@ -40,6 +44,7 @@ func _ready():
 	menu=preload("res://ui/foyer.gd").new()
 	menu.prefs=prefs
 	menu.can_continue=_has_campaign_save()
+	menu.can_continue_midnight=_has_midnight_save()
 	menu.accepted.connect(_activate)
 	menu.changed.connect(_apply)
 	layer.add_child(menu)
@@ -52,6 +57,11 @@ func _ready():
 
 func _has_campaign_save()->bool:
 	return menu.after_allowed() and Campaign.new().restore()
+
+func _has_midnight_save()->bool:
+	var st:=MidnightStore.new()
+	st.setup()
+	return st.has_save()
 
 func _apply():
 	prefs.apply_to_window(get_window())
@@ -68,6 +78,10 @@ func _input(event):
 	if game and (game.atlas.visible or game.photo.active or game.folio.visible):return
 	if game and game.activities and game.activities.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
 		if game.activities.handle_input(event):
+			get_viewport().set_input_as_handled()
+			return
+	if game and game.midnight and game.midnight.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
+		if game.midnight.handle_input(event):
 			get_viewport().set_input_as_handled()
 			return
 	if room and room.indoor_life and room.indoor_life.handles_escape() and event is InputEventKey and event.pressed and not event.echo and Bindings.event_code(event)==KEY_ESCAPE:
@@ -105,10 +119,22 @@ func _activate(action:String):
 	match action:
 		"start":
 			session=null
+			midnight_mode=false
 			menu.after=false
+			menu.midnight=false
+			_load_campus()
+		"midnight_continue","midnight_full","midnight_gentle":
+			session=null
+			midnight_mode=true
+			midnight_continue=(action=="midnight_continue")
+			midnight_gentle=(action=="midnight_gentle")
+			menu.after=false
+			menu.midnight=true
 			_load_campus()
 		"continue_after","after_sun","after_rain","after_wheels","after_life":
 			if not menu.after_allowed():return
+			midnight_mode=false
+			menu.midnight=false
 			session=Campaign.new()
 			if action=="continue_after":
 				if not session.restore():
@@ -132,15 +158,17 @@ func _title():
 	playing=false
 	if game:game.waiting_for_intro=true
 	if room:room.active=false
+	if game and game.midnight:game.midnight.save_progress()
 	if session:session.detach()
 	session=null
+	midnight_mode=false
 	visit.clear()
 	if game:game.queue_free()
 	if room:room.queue_free()
 	game=null
 	room=null
 	menu.destination=""
-	menu.open_title(_has_campaign_save())
+	menu.open_title(_has_campaign_save(),_has_midnight_save())
 	await get_tree().process_frame
 	get_tree().paused=false
 	if closing:return
@@ -177,6 +205,7 @@ func _shutdown():
 	if is_instance_valid(game):
 		# Finish a shutter already in flight before releasing its viewport.
 		game.photo.cancel_export()
+		if game.midnight:game.midnight.save_progress()
 		if game.memories.visible:game.memories._save_note()
 		while game.photo.saving or game.folio.exporting:await get_tree().process_frame
 		game.set_physics_process(false)
@@ -232,6 +261,9 @@ func _load_campus():
 	if closing:return
 	game=scene.instantiate()
 	game.session=session
+	game.midnight_mode=midnight_mode
+	game.midnight_gentle=midnight_gentle
+	game.midnight_continue=midnight_continue
 	game.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game.staged=true
 	game.start_music=bool(prefs.values[4])

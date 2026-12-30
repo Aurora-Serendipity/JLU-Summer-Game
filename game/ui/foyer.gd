@@ -110,6 +110,7 @@ func _draw():
 	match page:
 		"home":home()
 		"after":select_episode()
+		"midnight":select_midnight()
 		"keys","options":settings()
 		"loading":loading()
 		"confirm","error":dialog()
@@ -146,7 +147,7 @@ func _locked_episode(y:float):
 func home():
 	if paused:
 		track("JILIN UNIVERSITY",149,222,24,7.,GOLD)
-		label("下课以后" if after else "暂停漫游",142,359,78)
+		label("午夜怪谈" if midnight else ("下课以后" if after else "暂停漫游"),142,359,78)
 		rule(150,408,435,Color(GOLD,.63))
 		kite(Vector2(446,408),6.,GOLD)
 	else:logo()
@@ -180,10 +181,56 @@ func home():
 			hint(Keys.label("photo"),"漫游中进入摄影模式",712,992)
 			hint(Keys.label("folio"),"吉大漫游手册",1080,992)
 	else:
+		_draw_midnight_card()
 		rule(1527,986,1591,Color(GOLD,.59))
 		kite(Vector2(1605,986),6,GOLD)
 		label("清湖晚照",1642,994,22,WARM)
 		label("v"+version,1745,994,22,SOFT,LATIN,110.,RIGHT)
+
+func _draw_midnight_card():
+	var r:=MIDNIGHT_CARD
+	var fill:=Color("1b1429ee") if midnight_hover else Color("0f111fdd")
+	var edge:=Color("e05858") if midnight_hover else Color("e0585888")
+	box(r,fill)
+	line_box(r,edge)
+	box(Rect2(r.position.x,r.position.y,5,r.size.y),Color("e05858"))
+	label("23:47",r.position.x+28,r.position.y+54,38,Color("e05858"),LATIN)
+	label("MYSTERY",r.position.x+126,r.position.y+48,18,Color("6ef2ff"),LATIN)
+	label("吉大午夜怪谈",r.position.x+28,r.position.y+106,36,WARM)
+	label("23:47 的清湖回响",r.position.x+28,r.position.y+144,21,Color("c8d4dc"))
+	label("心理压迫 × 规则推理 × 午夜追逐",r.position.x+28,r.position.y+178,17,Color("a8b4c4"))
+	label("N 键 / 单击进入",r.end.x-226,r.position.y+48,18,GOLD if midnight_hover else Color("6ef2ff"),TEXT,200,RIGHT)
+
+func select_midnight():
+	chevron(Vector2(144,106),-1.,WARM)
+	label("返回",167,115,24)
+	track("MIDNIGHT ECHO   /   23:47",150,238,25,5.,Color("e05858"))
+	label("吉大午夜怪谈",142,345,78)
+	rule(151,395,215,Color("e05858"),2.)
+	kite(Vector2(228,395),6.,Color("e05858"))
+	label("23:47 的清湖回响",250,405,29,Color("6ef2ff"))
+	var cy:=rect_for(0).get_center().y+active_y*76.
+	draw_texture_rect(highlight,Rect2(144,cy-36,576,72),false,tint(Color.WHITE))
+	box(Rect2(144,cy-29,3,58),Color("e05858"))
+	var labels:={"midnight_continue":"继续午夜调查","midnight_full":"完整惊悚体验（推荐）","midnight_gentle":"温和推理模式","midnight_back":"返回标题"}
+	for i in count():
+		var action:=midnight_choice(i)
+		var weight:=maxf(0.,1.-absf(i-active_y))
+		var y:=rect_for(i).get_center().y
+		var col:=SOFT.lerp(Color("ffce80"),weight)
+		label(labels[action],170.+weight*18.,y+11.,31,col)
+		if action=="midnight_full":track("A+B",528,y+6,18,2.,Color("e05858"))
+		elif action=="midnight_gentle":track("MILD",528,y+6,18,2.,Color("6ef2ff"))
+	chevron(Vector2(624,cy),1.,Color("e05858"))
+	match midnight_choice(focus):
+		"midnight_continue":label("从上次保存的午夜调查现场继续。",150,853,25)
+		"midnight_full":label("默认完整体验：心理压迫 + 规则推理 + 关键追逐与突脸惊吓。",150,853,25)
+		"midnight_gentle":label("温和微恐模式：保留心理压迫与推理，关闭突脸并放宽追逐。",150,853,25)
+		"midnight_back":label("返回校园漫游主标题。",150,853,25)
+	label("独立存档  user://Midnight/    ·    游戏中 Tab 线索手册随时切换强度",151,905,22,Color("6ef2ff"))
+	hint("↑ ↓","选择",148,992)
+	hint("Enter","确认",326,992)
+	hint("Esc","返回",521,992)
 
 func select_episode():
 	chevron(Vector2(144,106),-1.,WARM)
@@ -318,7 +365,7 @@ func dialog():
 		var title:=confirmation=="title"
 		heading="返回标题？" if title else "退出游戏？"
 		yes="确认返回" if title else "确认退出"
-		note="进度将自动保存，可在「下课以后」中继续。" if after else "已保存的设置与漫游手册会保留。"
+		note="午夜调查进度已自动保存在独立存档。" if midnight else ("进度将自动保存，可在「下课以后」中继续。" if after else "已保存的设置与漫游手册会保留。")
 	elif previous=="after":
 		heading="开始新游戏？"
 		note="将覆盖「下课以后」的现有进度。校园漫游的记录不受影响。"

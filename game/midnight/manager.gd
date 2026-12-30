@@ -1,0 +1,236 @@
+extends Node3D
+## Coordinator for 《吉大午夜怪谈 · 23:47 的清湖回响》 (Phase 4 Core Framework).
+
+const Store := preload("res://midnight/store.gd")
+const Codex := preload("res://midnight/codex.gd")
+const Atmosphere := preload("res://midnight/atmosphere.gd")
+const Tools := preload("res://midnight/tools.gd")
+const Board := preload("res://midnight/board.gd")
+const CN := preload("res://ui/han.ttf")
+const NUM := preload("res://ui/barlowcondensed.ttf")
+
+const PAPER := Color("fff5e8")
+const GOLD := Color("ffcc73")
+const CRIMSON := Color("e05858")
+const VIOLET := Color("b47bff")
+const SPECTRAL := Color("6ef2ff")
+const INK := Color("0a1017")
+const GLASS := Color(0.032, 0.038, 0.062, 0.88)
+
+const SFX_FILES := {
+	"flashlight_click": preload("res://sound/flashlight_click.ogg"),
+	"shutter_spectral": preload("res://sound/shutter_spectral.ogg"),
+	"page_turn": preload("res://sound/page_turn.ogg"),
+}
+
+var game
+var store = Store.new()
+var atmosphere = Atmosphere.new()
+var tools = Tools.new()
+var board = Board.new()
+var overlay := Control.new()
+var _sfx: Dictionary = {}
+var _autosave_timer := 0.0
+
+
+func setup(g, canvas_layer: CanvasLayer, gentle := false, continue_save := false) -> void:
+	game = g
+	store.setup()
+	if continue_save and store.has_save():
+		store.load_data()
+	else:
+		store.start_new(gentle)
+
+	add_child(atmosphere)
+	add_child(tools)
+	atmosphere.setup(g, self)
+	tools.setup(g, self)
+
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.draw.connect(_draw_overlay)
+	canvas_layer.add_child(overlay)
+
+	board.game = g
+	board.manager = self
+	canvas_layer.add_child(board)
+
+	for sfx_name in SFX_FILES:
+		var player := AudioStreamPlayer.new()
+		player.stream = SFX_FILES[sfx_name]
+		player.volume_db = -11.0
+		add_child(player)
+		_sfx[sfx_name] = player
+
+	# Move player to saved position or Midnight starting plaza.
+	var pp: Array = store.data.get("player_pos", [Codex.SPAWN_AT.x, Codex.SPAWN_AT.y])
+	var start_at := Vector2(float(pp[0]), float(pp[1]))
+	var start_yaw: float = float(store.data.get("player_yaw", Codex.SPAWN_YAW))
+	if game.travel_to(start_at, start_yaw) < 0.0:
+		game.travel_to(Codex.SPAWN_AT, Codex.SPAWN_YAW)
+	game.inform("23:47 · 清湖起雾了。1/F 手电与UV · 2/R 收音机 · 3/V 幽影相机 · Tab 线索手册")
+
+
+func play_sfx(sfx_name: String, pitch := 1.0, vol_db := -11.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not _sfx.has(sfx_name):
+		return
+	var player: AudioStreamPlayer = _sfx[sfx_name]
+	player.pitch_scale = pitch
+	player.volume_db = vol_db
+	player.play()
+
+
+func apply_atmosphere(env: Environment, sun: DirectionalLight3D) -> void:
+	atmosphere.apply_atmosphere(env, sun)
+
+
+func blocks_movement() -> bool:
+	return board.visible
+
+
+func handles_escape() -> bool:
+	return board.visible or tools.camera_open or tools.radio_open
+
+
+func try_interact() -> bool:
+	if blocks_movement():
+		return false
+	var uv_id: String = tools.nearby_uv_clue()
+	if uv_id != "":
+		return tools.inspect_uv_clue(uv_id)
+	return false
+
+
+func save_progress() -> void:
+	store.data["sanity"] = atmosphere.sanity
+	store.data["flashlight_mode"] = tools.flashlight_mode
+	store.data["radio_freq"] = tools.radio_freq
+	store.save_position(game.avatar.position, game.yaw)
+
+
+func handle_input(e: InputEvent) -> bool:
+	if game.waiting_for_intro or game.atlas.visible or game.photo.active:
+		return false
+	if board.visible:
+		return board.handle_input(e)
+
+	if e is InputEventMouseButton and e.pressed:
+		if tools.camera_open and e.button_index == MOUSE_BUTTON_LEFT:
+			tools.capture_spectral()
+			return true
+		if tools.radio_open and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			tools.tune_radio(0.1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.1)
+			return true
+
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.ctrl_pressed or e.alt_pressed or e.meta_pressed:
+			return false
+		var k: Key = e.physical_keycode if e.physical_keycode else e.keycode
+		if k == KEY_ESCAPE:
+			if tools.camera_open:
+				tools.toggle_camera()
+				return true
+			if tools.radio_open:
+				tools.toggle_radio()
+				return true
+		if k == KEY_TAB or k == KEY_C:
+			board.open()
+			return true
+		if k == KEY_1 or k == KEY_F:
+			tools.cycle_flashlight()
+			return true
+		if k == KEY_2 or k == KEY_R:
+			tools.toggle_radio()
+			return true
+		if k == KEY_3 or k == KEY_V:
+			tools.toggle_camera()
+			return true
+		if tools.camera_open and (k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER):
+			tools.capture_spectral()
+			return true
+		if tools.radio_open:
+			var step: float = 0.5 if e.shift_pressed else 0.1
+			if k == KEY_Q or k == KEY_LEFT:
+				tools.tune_radio(-step)
+				return true
+			if k == KEY_E or k == KEY_RIGHT:
+				tools.tune_radio(step)
+				return true
+	return false
+
+
+func tick(dt: float) -> void:
+	atmosphere.tick(dt)
+	tools.tick(dt)
+	_autosave_timer += dt
+	if _autosave_timer >= 15.0:
+		_autosave_timer = 0.0
+		save_progress()
+	if overlay.visible:
+		overlay.queue_redraw()
+
+
+func _draw_overlay() -> void:
+	var w: float = overlay.size.x
+	var h: float = overlay.size.y
+
+	# Screen-edge dread vignette driven by composure/sanity
+	var d_a: float = atmosphere.dread_alpha
+	if d_a > 0.02:
+		var edge := h * 0.16
+		var col := Color(0.24, 0.02, 0.04, d_a * 0.42)
+		overlay.draw_rect(Rect2(0, 0, w, edge), col)
+		overlay.draw_rect(Rect2(0, h - edge, w, edge), col)
+		overlay.draw_rect(Rect2(0, edge, edge, h - edge * 2.0), col)
+		overlay.draw_rect(Rect2(w - edge, edge, edge, h - edge * 2.0), col)
+
+	tools.draw_overlays(overlay)
+
+	if board.visible or tools.camera_open:
+		return
+
+	# Top-left Midnight status & sanity bar
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = GLASS
+	sb.set_corner_radius_all(12)
+	sb.border_color = Color(CRIMSON, 0.42)
+	sb.set_border_width_all(1)
+	var card := Rect2(26, 26, 336, 86)
+	overlay.draw_style_box(sb, card)
+	var gentle: bool = bool(store.data.get("gentle_horror", false))
+	overlay.draw_string(CN, Vector2(44, 54), "第一章 · 清湖回响", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PAPER)
+	overlay.draw_string(CN, Vector2(card.end.x - 108, 53), "温和模式" if gentle else "完整惊悚", HORIZONTAL_ALIGNMENT_RIGHT, 92.0, 14, SPECTRAL if gentle else CRIMSON)
+
+	overlay.draw_string(CN, Vector2(44, 86), "理智", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("b8c5cc"))
+	var bar_bg := Rect2(88, 74, 198, 12)
+	overlay.draw_rect(bar_bg, Color(0.10, 0.12, 0.16, 0.96))
+	var san: float = atmosphere.sanity
+	var scol := SPECTRAL if san >= 65.0 else (GOLD if san >= 35.0 else CRIMSON)
+	overlay.draw_rect(Rect2(bar_bg.position, Vector2(bar_bg.size.x * (san / 100.0), bar_bg.size.y)), scol)
+	overlay.draw_string(NUM, Vector2(bar_bg.end.x + 10, 86), "%d%%" % roundi(san), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, scol)
+
+	# Bottom-center investigation tool strip
+	var fl_names := ["手电:关", "手电:暖白", "手电:UV"]
+	var strip_w := 552.0
+	var strip := Rect2(w * 0.5 - strip_w * 0.5, h - 54.0, strip_w, 38.0)
+	sb.border_color = Color(PAPER, 0.2)
+	overlay.draw_style_box(sb, strip)
+	var items: Array = [
+		["1/F " + fl_names[tools.flashlight_mode], VIOLET if tools.flashlight_mode == 2 else (GOLD if tools.flashlight_mode == 1 else Color("8f9da6"))],
+		["2/R 收音机", SPECTRAL if tools.radio_open else PAPER],
+		["3/V 幽影相机", SPECTRAL if tools.camera_open else PAPER],
+		["Tab 线索(%d/%d)" % [(store.data.get("clues", []) as Array).size(), Codex.CLUES.size()], GOLD],
+	]
+	for i in items.size():
+		var pair: Array = items[i]
+		overlay.draw_string(CN, Vector2(strip.position.x + 14.0 + i * 134.0, strip.position.y + 25.0), String(pair[0]), HORIZONTAL_ALIGNMENT_CENTER, 126.0, 15, pair[1])
+
+	# Contextual UV clue prompt
+	var uv_id: String = tools.nearby_uv_clue()
+	if uv_id != "":
+		var pr := Rect2(w * 0.5 - 125.0, h - 142.0, 250.0, 48.0)
+		sb.border_color = VIOLET
+		overlay.draw_style_box(sb, pr)
+		overlay.draw_string(CN, Vector2(pr.position.x, pr.position.y + 31.0), "E  查验紫外痕迹", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 20, VIOLET)

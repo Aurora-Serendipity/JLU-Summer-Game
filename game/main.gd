@@ -29,7 +29,11 @@ var tracks=preload("res://world/tracks.gd").new()
 var climate=preload("res://world/climate.gd").new()
 var photo=preload("res://ui/photo.gd").new()
 var folio=preload("res://ui/folio/book.gd").new()
-var activities=preload("res://activities/manager.gd").new()
+var activities
+var midnight_mode:=false
+var midnight_gentle:=false
+var midnight_continue:=false
+var midnight=null
 var memories=preload("res://ui/memories.gd").new()
 var swifts=preload("res://world/swifts.gd").new()
 var flight=preload("res://actor/flight.gd").new()
@@ -162,10 +166,17 @@ func _ready():
 	memories.connect_studio()
 	folio.game=self
 	layer.add_child(folio)
-	add_child(activities)
-	activities.setup(self,layer)
 	add_child(tracks)
 	add_child(climate)
+	if midnight_mode:
+		activities=null
+		midnight=preload("res://midnight/manager.gd").new()
+		add_child(midnight)
+		midnight.setup(self,layer,midnight_gentle,midnight_continue)
+	else:
+		activities=preload("res://activities/manager.gd").new()
+		add_child(activities)
+		activities.setup(self,layer)
 	build_progress=1.
 	ready_to_play=true
 	if not waiting_for_intro and not headless_test:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -177,13 +188,16 @@ func _notification(what):
 
 func _unhandled_input(e):
 	if not ready_to_play or waiting_for_intro or atlas.visible or photo.active or folio.visible:return
+	if midnight and midnight.handle_input(e):
+		get_viewport().set_input_as_handled()
+		return
 	if activities and activities.handle_input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if flight.active:e=Bindings.pilot_event(e)
 		if stride and stride.airborne and (Bindings.matches(e,"flight") or Bindings.matches(e,"photo")):return
-		if Bindings.matches(e,"flight"):
+		if Bindings.matches(e,"flight") and not midnight_mode:
 			flight.toggle(self)
 			_flight_held=true
 			get_viewport().set_input_as_handled()
@@ -245,6 +259,12 @@ func _physics_process(dt):
 		extras.update_local(dt,avatar.position,town)
 		session.tick(dt)
 		return
+	if midnight and midnight.blocks_movement():
+		_flight_held=Bindings.held("flight")
+		_run_held=Bindings.held("run")
+		message_time=maxf(0.,message_time-dt)
+		midnight.tick(dt)
+		return
 	if activities and activities.blocks_movement():
 		_flight_held=Bindings.held("flight")
 		_run_held=Bindings.held("run")
@@ -261,6 +281,8 @@ func _physics_process(dt):
 			flight.hover()
 			return
 	elif tools and tools.wheel:
+		_flight_held=Bindings.held("flight")
+	elif midnight_mode:
 		_flight_held=Bindings.held("flight")
 	else:
 		var flight_now: bool = Bindings.held("flight") and not (key(KEY_ALT) or key(KEY_META) or (key(KEY_CTRL) and not flight.active))
@@ -343,6 +365,7 @@ func _physics_process(dt):
 				resume_walk()
 	update_pose(dt)
 	if session and not waiting_for_intro:session.tick(dt)
+	if midnight:midnight.tick(dt)
 	if activities:activities.tick(dt)
 	tracks.record(town,avatar.position,heading,gait,mode)
 	follow(dt)
@@ -456,6 +479,8 @@ func interact():
 		begin("approach")
 	elif mode=="walk" and town.swans.greet(avatar.position,cam):
 		inform("天鹅向你点了点头")
+	elif mode=="walk" and midnight and midnight.try_interact():
+		return
 	elif mode=="walk" and activities and activities.try_interact():
 		return
 	elif mode=="approach":

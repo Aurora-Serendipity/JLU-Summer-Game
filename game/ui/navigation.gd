@@ -8,6 +8,7 @@ const FIELD:=Rect2(0,0,1920,1080)
 const BACK:=Rect2(126,79,157,55)
 const DEFAULT:=Rect2(1270,883,260,61)
 const TABS:=[Rect2(132,224,232,72),Rect2(403,224,216,72)]
+const MIDNIGHT_CARD:=Rect2(1296,624,488,206)
 var prefs
 var page:="home"
 var next:=""
@@ -27,7 +28,10 @@ var progress:=0.
 var target:=0.
 var previous:="home"
 var after:=false
+var midnight:=false
 var can_continue:=false
+var can_continue_midnight:=false
+var midnight_hover:=false
 var launch:="start"
 var confirmation:=""
 var _after_allowed:=true
@@ -41,10 +45,13 @@ func after_allowed()->bool:
 func locked()->bool:
 	return page=="home" and not paused and not _after_allowed
 
-func open_title(saved:bool):
+func open_title(saved:bool,midnight_saved:=false):
 	cancel_listen()
 	can_continue=_after_allowed and saved
+	can_continue_midnight=midnight_saved
+	midnight_hover=false
 	after=false
+	midnight=false
 	paused=false
 	page="home"
 	previous=page
@@ -103,6 +110,7 @@ func rect_for(i:int)->Rect2:
 	match page:
 		"home":return Rect2(134,478+i*77,455,71)
 		"after":return Rect2(134,454+i*71,535,66)
+		"midnight":return Rect2(134,454+i*76,596,68)
 		"options":return Rect2(136,338+i*84,947,78)
 		"keys":return Rect2(136+(i/KEY_ROWS)*717,323+(i%KEY_ROWS)*69,680,63)
 		"error","confirm":return Rect2(142+i*266,605,244,78)
@@ -116,6 +124,7 @@ func count()->int:
 	match page:
 		"home":return 4
 		"after":return 5 if can_continue else 4
+		"midnight":return 4 if can_continue_midnight else 3
 		"options":return prefs.NAMES.size()
 		"keys":return Keys.ACTIONS.size()
 		"confirm","error":return 2
@@ -164,6 +173,13 @@ func after_choice(i:int)->String:
 	if i==count()-2:return "after_life"
 	return "after_rain" if i==count()-3 else "after_sun"
 
+func midnight_choice(i:int)->String:
+	if can_continue_midnight and i==0:return "midnight_continue"
+	var offset:int=1 if can_continue_midnight else 0
+	if i==offset:return "midnight_full"
+	if i==offset+1:return "midnight_gentle"
+	return "midnight_back"
+
 func adjust(step:int):
 	prefs.adjust(focus,step)
 	changed.emit()
@@ -185,6 +201,14 @@ func activate():
 			var action:=after_choice(focus)
 			if can_continue and action!="continue_after":confirm(action)
 			else:play(action)
+		"midnight":
+			var m_act:=midnight_choice(focus)
+			if m_act=="midnight_back":to_page("home")
+			else:
+				after=false
+				midnight=true
+				launch=m_act
+				accepted.emit(m_act)
 		"options":
 			adjust(-1 if prefs.values[focus]==prefs.LIMITS[focus] else 1)
 		"keys":
@@ -240,6 +264,8 @@ func handle(event):
 				elif page in ["confirm","error"]:choose(focus+1)
 			KEY_HOME:
 				if page in ["options","keys"]:confirm()
+			KEY_N:
+				if page=="home" and not paused:to_page("midnight")
 		return
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):return
 	var p=local_pos(event.position)
@@ -248,7 +274,12 @@ func handle(event):
 		back()
 		return
 	if hit and event.button_index!=MOUSE_BUTTON_LEFT:return
-	if page in ["keys","options","after"] and hit and BACK.has_point(p):
+	if page=="home" and not paused:
+		midnight_hover=MIDNIGHT_CARD.has_point(p)
+		if hit and midnight_hover:
+			to_page("midnight")
+			return
+	if page in ["keys","options","after","midnight"] and hit and BACK.has_point(p):
 		back()
 		return
 	if page in ["keys","options"]:
