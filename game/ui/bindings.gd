@@ -3,7 +3,7 @@ extends RefCounted
 ## The chart and the front end keep their navigation keys on every layout.
 const ACTIONS := {
 	"forward": "前进 / 加速", "backward": "后退 / 减速",
-	"left": "向左", "right": "向右", "run": "跑步",
+	"left": "向左", "right": "向右", "run": "切换移速",
 	"interact": "交互 / 上升", "alternate": "备用交互 / 云台回正", "brake": "刹车 / 悬停",
 	"map": "校园地图", "music": "配乐开关", "hud": "显示界面",
 	"fullscreen": "切换全屏", "photo": "摄影模式", "folio": "漫游手册",
@@ -21,7 +21,7 @@ static var _keys: Dictionary = {}
 
 static func _valid(k: int) -> bool:
 	return (k >= KEY_A and k <= KEY_Z) or (k >= KEY_0 and k <= KEY_9) \
-		or (k >= KEY_F1 and k <= KEY_F12) or k in [KEY_SPACE, KEY_SHIFT, \
+		or (k >= KEY_F1 and k <= KEY_F12) or k in [KEY_SPACE, KEY_SHIFT, KEY_CAPSLOCK, \
 		KEY_COMMA, KEY_PERIOD, KEY_SLASH, KEY_SEMICOLON, KEY_APOSTROPHE, \
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_BACKSLASH, KEY_QUOTELEFT]
 
@@ -82,7 +82,8 @@ static func matches(event: InputEventKey, action: String) -> bool:
 	return event_code(event) == code(action)
 
 static func held(action: String) -> bool:
-	return Input.is_physical_key_pressed(code(action))
+	var k := code(action)
+	return Input.is_physical_key_pressed(k) or Input.is_key_pressed(k)
 
 static func _commit(layout: Dictionary) -> String:
 	if "--check" not in OS.get_cmdline_user_args() and _write(PATH, layout) != OK:

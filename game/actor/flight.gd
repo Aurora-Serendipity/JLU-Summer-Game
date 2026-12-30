@@ -37,11 +37,12 @@ func toggle(g):
 		g.hero.visible=_saved_visible
 		g.look_delay=maxf(g.look_delay,.42)
 		g.settle=.18
-	elif g.mode not in ["walk","ride","sit"] or g.stopping or (g.mode=="sit" and g.phase<1.):
+	elif g.mode not in ["walk","ride","sit"] or (g.mode=="sit" and g.phase<1.) or (g.mode=="ride" and g.stopping and absf(g.speed)>=.15):
 		g.inform("请在动作结束后起飞")
 		return
 	else:
 		active=true
+		g.stopping=false
 		_saved=g.cam.transform
 		_saved_fov=g.cam.fov
 		_saved_visible=g.hero.visible
@@ -57,6 +58,7 @@ func toggle(g):
 		g.update_pose(0.)
 		place(g,g.avatar.position,g.yaw,2.65)
 		help_time=11.
+		if not g.headless_test and g.get_window().has_focus():Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	lens_time=0.
 	g.request=false
 	g.message_time=0.

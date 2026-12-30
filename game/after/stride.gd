@@ -3,7 +3,7 @@ extends RefCounted
 ## height survey and the static body colliders are separate in this world.
 const G=9.81
 const PUSH=3.
-const COST=12.
+const COST=8.
 const STEP=.27
 var airborne:=false
 var vertical:=0.
@@ -40,11 +40,13 @@ func prepare(world,wanted:Vector3,dt:float)->Vector3:
 	if not data.has("energy"):
 		_jump=false
 		return wanted
-	var run:=wanted.length()>1.8
+	var spd:=wanted.length()
+	var sprint:=spd>5.5
+	var run:=spd>1.8
 	compression=move_toward(compression,0.,dt*1.3)
 	_landing=maxf(0.,_landing-dt)
 	brace=sin(PI*clampf(_landing/.18,0.,1.))
-	if data.tired and data.energy>=22.:data.tired=false
+	if data.tired and data.energy>=15.:data.tired=false
 	if _jump:
 		_jump=false
 		if not s.carrying() and not airborne and _landing<=0.:
@@ -53,16 +55,16 @@ func prepare(world,wanted:Vector3,dt:float)->Vector3:
 				airborne=true
 				vertical=PUSH
 				data.energy-=COST
-				_rest=.85
+				_rest=.45
 				s.changed()
 	if run and (data.tired or data.energy<=0.):wanted=wanted.limit_length(1.78)
 	if run and not data.tired and not airborne:
-		data.energy=maxf(0.,data.energy-dt*4.6)
-		_rest=.85
+		data.energy=maxf(0.,data.energy-dt*(2.6 if sprint else 1.2))
+		_rest=.45
 	elif not airborne:
 		_rest=maxf(0.,_rest-dt)
 		if _rest<=0.:
-			data.energy=minf(100.,data.energy+dt*(8. if wanted.length()<.1 else 2.))
+			data.energy=minf(100.,data.energy+dt*(18. if spd<.1 else 7.))
 	if data.energy<=0. and not data.tired:
 		data.tired=true
 		s.changed()

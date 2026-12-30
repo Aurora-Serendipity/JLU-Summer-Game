@@ -221,8 +221,8 @@ func sync_clock():
 func tick(dt:float):
 	remaining=maxf(0.,remaining-dt)
 	if site=="" and d.community.energy<100.:
-		if world.mode=="sit":rest(15.*dt)
-		elif world.mode=="walk" and phone_open():rest(8.*dt)
+		if world.mode=="sit":rest(25.*dt)
+		elif world.mode=="walk" and phone_open():rest(14.*dt)
 	advance(dt*RATE)
 	sync_clock()
 	if site=="":world.trip.step(dt)
@@ -240,7 +240,7 @@ func tick(dt:float):
 func rest(amount:=100.):
 	var body:Dictionary=d.community
 	body.energy=minf(100.,body.energy+amount)
-	if body.energy>=22.:body.tired=false
+	if body.energy>=15.:body.tired=false
 
 func caught():
 	d.chase=""

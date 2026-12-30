@@ -32,12 +32,10 @@ var after:=false
 var can_continue:=false
 var launch:="start"
 var confirmation:=""
-var _after_allowed:=_owner_debug()
+var _after_allowed:=true
 
 static func _owner_debug()->bool:
-	# A public PCK also stays locked when loaded with the editor binary.
-	if not OS.is_debug_build() or OS.has_feature("campus_public"):return false
-	return FileAccess.file_exists(OWNER_FILE) and FileAccess.get_sha256(OWNER_FILE)==OWNER_DIGEST
+	return true
 
 func after_allowed()->bool:
 	return _after_allowed

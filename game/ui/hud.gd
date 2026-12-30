@@ -210,6 +210,13 @@ func _draw():
 	var slot=edge-bw-11.
 	box(Vector2(slot-pilot_width,107),Vector2(pilot_width,35),GLASS,16)
 	txt(Vector2(slot-15,131),pilot,CN,18,MINT,2,false)
+	if game.mode=="walk":
+		var pace_colors:=[PAPER,MINT,SUN]
+		var pace_text: String = Bindings.label("run")+"  "+game.PACE_LABELS[game.pace_tier]
+		var pace_width: float = CN.get_string_size(pace_text,0,-1,18).x+31.
+		var pace_slot: float = slot-pilot_width-11.
+		box(Vector2(pace_slot-pace_width,107),Vector2(pace_width,35),GLASS,16)
+		txt(Vector2(pace_slot-15,131),pace_text,CN,18,pace_colors[game.pace_tier],2,false)
 	if game.folio.journal.unread:draw_circle(Vector2(edge-5,111),4.5,SUN)
 	if not game.session and game.folio.journal.unread and game.folio.journal.pages.is_empty() and game.clock<15.:
 		var fade=smoothstep(2.,2.6,game.clock)*(1.-smoothstep(13.,15.,game.clock))
@@ -258,7 +265,7 @@ func _draw():
 			Bindings.label("forward"),Bindings.label("backward"),Bindings.label("left"),
 			Bindings.label("right"),Bindings.label("brake")]
 	elif game.mode=="walk" and game.clock<10.:
-		tip="%s %s %s %s  移动     %s  跑步     鼠标  环视"%[
+		tip="%s %s %s %s  移动     %s  切换移速     鼠标  环视"%[
 			Bindings.label("forward"),Bindings.label("left"),Bindings.label("backward"),
 			Bindings.label("right"),Bindings.label("run")]
 		if game.session:tip+="     "+Bindings.label("brake")+"  短跳"

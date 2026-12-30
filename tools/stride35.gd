@@ -68,7 +68,7 @@ func test_jump():
 		max_h=maxf(max_h,g.avatar.position.y-y)
 	print("Jump %.3f m / %.2fs, energy %.2f"%[max_h,airborne*DT,data.energy])
 	check(max_h>.43 and max_h<.49 and airborne in range(34,39) and not g.stride.airborne,"arc")
-	check(data.energy>=88. and data.energy<=89.,"one jump")
+	check(data.energy>=91. and data.energy<=93.,"one jump")
 	for kind in ["speaker","dispatch","parcel"]:
 		match kind:
 			"speaker":s.d.box="hand"
@@ -133,15 +133,22 @@ func clearance():
 
 func stamina():
 	g.travel_to(SITE,-PI*.5)
+	check(g.pace_tier==0 and is_equal_approx(g.PACE_SPEEDS[g.pace_tier],1.78),"initial pace")
+	g.cycle_pace()
+	check(g.pace_tier==1 and is_equal_approx(g.PACE_SPEEDS[g.pace_tier],5.2),"jog pace")
+	g.cycle_pace()
+	check(g.pace_tier==2 and is_equal_approx(g.PACE_SPEEDS[g.pace_tier],8.2),"sprint pace")
+	g.cycle_pace()
+	check(g.pace_tier==0,"pace wrap")
 	var d:Dictionary=s.d.community
 	d.energy=3.
 	d.tired=false
 	var best:=0.
-	for i in 96:
+	for i in 120:
 		await physics_frame
-		walk(5.2)
+		walk(8.2)
 		best=maxf(best,g.speed)
-	check(best>5.15 and d.tired and g.speed<1.82,"sprint fatigue")
+	check(best>8.1 and d.tired and g.speed<1.82,"sprint fatigue")
 	check(s.save(),"save stamina")
 	var after:=Session.new()
 	after.slot.path=s.slot.path
@@ -150,17 +157,17 @@ func stamina():
 		await physics_frame
 		walk(0.)
 	print("Sprint ",best,"m/s, rested ",d.energy)
-	check(not d.tired and d.energy>=22.,"stamina recovery")
+	check(not d.tired and d.energy>=15.,"stamina recovery")
 	d.energy=0.
 	d.tired=true
 	g.mode="sit"
 	for i in 120:s.tick(DT)
-	check(not d.tired and is_equal_approx(d.energy,30.),"bench recovery")
+	check(not d.tired and is_equal_approx(d.energy,50.),"bench recovery")
 	g.mode="walk"
 	s.panel.open_circle("home")
 	for i in 60:s.tick(DT)
 	s.panel.close_phone()
-	check(is_equal_approx(d.energy,38.),"recovery while checking phone")
+	check(is_equal_approx(d.energy,64.),"recovery while checking phone")
 	s.d.minute=1190.
 	s.d.result="silent"
 	s.act("sleep")

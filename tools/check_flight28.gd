@@ -133,6 +133,29 @@ func run():
 		key(KEY_V)
 		check(g.mode=="ride" and g.selected==bike and not f.active,"bike recall")
 		check(g.avatar.position==parked and bike.visual.transform.is_equal_approx(frame),"parked on flight")
+		key(KEY_E)
+		for i in 240:
+			g._physics_process(DT)
+			if g.mode=="walk":break
+		check(g.mode=="walk" and not g.stopping,"stopping reset after dismount")
+		key(KEY_V)
+		check(f.active,"launch after dismount")
+		key(KEY_V)
+		check(not f.active,"recall after dismount")
+		for i in 45:g._physics_process(DT)
+		g.update_near()
+		key(KEY_E)
+		for i in 520:
+			g._physics_process(DT)
+			if g.mode=="ride":break
+		check(g.mode=="ride","remount for stationary launch")
+		if g.mode=="ride":
+			g.stopping=true
+			g.speed=0.
+			key(KEY_V)
+			check(f.active and not g.stopping,"launch while stationary on bike")
+			key(KEY_V)
+			check(not f.active,"recall stationary bike")
 	# An old custom layout may have claimed V and Q before they existed.
 	var old:=ConfigFile.new()
 	old.set_value(Keys.SECTION,"photo",KEY_V)

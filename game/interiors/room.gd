@@ -5,6 +5,12 @@ const Doors=preload("res://interiors/doors.gd")
 const Steps=[preload("res://sound/tile0.wav"),preload("res://sound/tile1.wav"),
 	preload("res://sound/tile2.wav"),preload("res://sound/tile3.wav")]
 const EYE=1.62
+const PACE_SPEEDS := [1.68, 3.15, 4.6]
+const PACE_LABELS := ["步行", "慢跑", "疾跑"]
+var pace_tier := 0
+var _run_held := false
+var notice := ""
+var notice_time := 0.
 var visit:Dictionary
 var session
 var site:Array
@@ -96,6 +102,14 @@ func _unhandled_input(event):
 		if Bindings.matches(event,"hud"):
 			hud.visible=not hud.visible
 			visit.hud=hud.visible
+		elif Bindings.matches(event,"run"):
+			cycle_pace()
+			_run_held=true
+			get_viewport().set_input_as_handled()
+		elif Bindings.matches(event,"flight"):
+			notice="室内暂不支持放飞无人机，请出门后再试"
+			notice_time=2.0
+			get_viewport().set_input_as_handled()
 		elif Bindings.matches(event,"music"):
 			prefs.set_music(not prefs.values[4])
 			apply_settings()
@@ -121,23 +135,37 @@ func _update_clock():
 	for dial in geometry.clocks:
 		dial.text="%02d:%02d:%02d"%[t/3600,t/60%60,t%60]
 
+func cycle_pace():
+	pace_tier=(pace_tier+1)%PACE_SPEEDS.size()
+	notice="移动模式  ·  "+PACE_LABELS[pace_tier]
+	notice_time=1.8
+
 func _physics_process(dt):
 	if not active:return
+	notice_time=maxf(0.,notice_time-dt)
 	var previous:float=visit.hour
 	if session:
 		session.tick(dt)
 		if int(visit.hour*3600)!=int(previous*3600):_update_clock()
 		if int(visit.hour*60)!=int(previous*60):light.set_time(visit.hour)
-		if session.phone_open():return
+		if session.phone_open():
+			_run_held=Bindings.held("run")
+			return
 	else:
 		_advance_time(dt)
-	if not checking and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:return
+	if not checking and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		_run_held=Bindings.held("run")
+		return
+	var run_now: bool = Bindings.held("run")
+	if run_now and not _run_held:
+		cycle_pace()
+	_run_held=run_now
 	var look:=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	yaw-=look.x*dt*2.16
 	pitch=clampf(pitch-look.y*dt*1.2,-1.44,1.44)
 	var move=Vector3(float(Bindings.held("right"))-float(Bindings.held("left")),0.,
 		float(Bindings.held("backward"))-float(Bindings.held("forward"))).limit_length()
-	walk(move.rotated(Vector3.UP,yaw)*(3.15 if Bindings.held("run") else 1.68),dt)
+	walk(move.rotated(Vector3.UP,yaw)*PACE_SPEEDS[pace_tier],dt)
 
 func _advance_time(dt):
 	var hour:float=visit.hour+dt*visit.rate/60.

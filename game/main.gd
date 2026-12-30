@@ -10,6 +10,11 @@ const Bindings=preload("res://ui/bindings.gd")
 const Stops = preload("res://street/stops.gd")
 const HOME := Vector3(15.8,0,-86.3)
 const START := .133
+const PACE_SPEEDS := [1.78, 5.2, 8.2]
+const PACE_LABELS := ["步行", "慢跑", "疾跑"]
+var pace_tier := 0
+var _run_held := false
+var _flight_held := false
 var town = preload("res://world/district.gd").new()
 var trees = preload("res://nature/groves.gd").new()
 var extras = preload("res://actor/ambience.gd").new()
@@ -173,6 +178,11 @@ func _unhandled_input(e):
 		if stride and stride.airborne and (Bindings.matches(e,"flight") or Bindings.matches(e,"photo")):return
 		if Bindings.matches(e,"flight"):
 			flight.toggle(self)
+			_flight_held=true
+			get_viewport().set_input_as_handled()
+		elif not flight.active and mode=="walk" and Bindings.matches(e,"run"):
+			cycle_pace()
+			_run_held=true
 			get_viewport().set_input_as_handled()
 		elif Bindings.matches(e,"photo"):
 			request=false
@@ -211,15 +221,37 @@ func inform(msg:String):
 	message=msg
 	message_time=2.1
 
+func cycle_pace():
+	pace_tier=(pace_tier+1)%PACE_SPEEDS.size()
+	inform("移动模式  ·  "+PACE_LABELS[pace_tier])
+
 func _physics_process(dt):
-	if not ready_to_play or waiting_for_intro or atlas.visible or photo.active or folio.visible:return
+	if not ready_to_play or waiting_for_intro or atlas.visible or photo.active or folio.visible:
+		_flight_held=Bindings.held("flight")
+		_run_held=Bindings.held("run")
+		return
 	if session and session.phone_open():
+		_flight_held=Bindings.held("flight")
+		_run_held=Bindings.held("run")
 		message_time=maxf(0.,message_time-dt)
 		extras.update_local(dt,avatar.position,town)
 		session.tick(dt)
 		return
 	clock+=dt
+	var window_focused: bool = headless_test or get_window().has_focus()
+	if not window_focused:
+		_flight_held=Bindings.held("flight")
+		_run_held=Bindings.held("run")
+		if flight.active:
+			flight.hover()
+			return
+	else:
+		var flight_now: bool = Bindings.held("flight") and not (key(KEY_ALT) or key(KEY_META) or (key(KEY_CTRL) and not flight.active))
+		if flight_now and not _flight_held and not (stride and stride.airborne):
+			flight.toggle(self)
+		_flight_held=flight_now
 	if flight.active:
+		_run_held=Bindings.held("run")
 		if session:session.tick(dt)
 		message_time=maxf(0.,message_time-dt)
 		if not headless_test and (not get_window().has_focus() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED):
@@ -240,9 +272,18 @@ func _physics_process(dt):
 	var pan=Vector2(float(key(KEY_LEFT))-float(key(KEY_RIGHT)),float(key(KEY_UP))-float(key(KEY_DOWN)))
 	var tools=session.weapons if session else null
 	if tools and tools.wheel:
+		_run_held=Bindings.held("run")
 		pan=Vector2.ZERO
 		move=Vector2.ZERO
-	elif tools and tools.scoped():pan/=tools.scope_power()
+	elif mode=="walk":
+		var run_now: bool = Bindings.held("run")
+		if run_now and not _run_held:
+			cycle_pace()
+		_run_held=run_now
+		if tools and tools.scoped():pan/=tools.scope_power()
+	else:
+		_run_held=Bindings.held("run")
+		if tools and tools.scoped():pan/=tools.scope_power()
 	if pan.length_squared()>0.:
 		yaw+=pan.x*dt*2.16
 		pitch=clampf(pitch+pan.y*dt*1.2,-.96,.55 if tools and tools.slot>0 else .36)
@@ -254,7 +295,7 @@ func _physics_process(dt):
 		request=false
 	match mode:
 		"walk":
-			var wanted=Basis(Vector3.UP,yaw)*Vector3(move.x,0,move.y)*(5.2 if Bindings.held("run") else 1.78)
+			var wanted=Basis(Vector3.UP,yaw)*Vector3(move.x,0,move.y)*PACE_SPEEDS[pace_tier]
 			if tools and tools.aligned():wanted=wanted.limit_length(1.36)
 			walk(wanted,dt)
 			if tools and tools.aligned():heading=yaw
@@ -298,6 +339,7 @@ func begin(next:String):
 	phase=1. if next in ["stand","dismount"] else 0.
 	near=null
 	blocked=0.
+	stopping=false
 	speed=0.
 	avatar.velocity=Vector3.ZERO
 
@@ -442,7 +484,9 @@ func walk(wanted:Vector3,dt:float,automatic:=false):
 		heading=rotate_toward(heading,atan2(-wanted.x,-wanted.z),dt*9.4)
 	var distance=stride.move(self,dt) if stride and not automatic else advance(dt)
 	speed=distance/dt
-	gait=fposmod(gait+TAU*distance/lerpf(1.40,2.7,smoothstep(2.25,4.35,speed)),TAU)
+	var run_blend: float = smoothstep(2.25,4.35,speed)
+	var sprint_blend: float = smoothstep(5.2,8.2,speed)
+	gait=fposmod(gait+TAU*distance/(lerpf(1.40,2.7,run_blend)+.55*sprint_blend),TAU)
 
 func advance(dt:float)->float:
 	var old=avatar.position
@@ -541,6 +585,7 @@ func follow(dt:float):
 	var close=mode=="scan"
 	var blending=mode in ["mount","dismount"]
 	var fast=smoothstep(2.,9.5,absf(speed)) if riding else 0.
+	var run_fast: float = smoothstep(4.2,8.2,absf(speed)) if mode=="walk" else 0.
 	if look_delay<=0.:
 		if riding:
 			yaw=lerp_angle(yaw,heading,1.-exp(-dt*(3.5+fast*1.9)))
@@ -551,7 +596,7 @@ func follow(dt:float):
 		elif seating and phase<.984 and mode=="sit":
 			yaw=lerp_angle(yaw,heading+1.98,1.-exp(-dt*2.12))
 			pitch=lerpf(pitch,-.119,1.-exp(-dt*1.97))
-	var distance=(4.52+.54*fast if riding else (2.39 if close else (3.48 if seating or blending else 4.16)))*zoom
+	var distance=(4.52+.54*fast if riding else (2.39 if close else (3.48 if seating or blending else 4.16+.42*run_fast)))*zoom
 	var height=1.29 if close else (1.02 if seating else (1.45 if riding else 1.405))
 	var lateral=.385 if close else (.12 if riding else .41)
 	var tools=session.weapons if session and mode=="walk" else null
@@ -569,7 +614,7 @@ func follow(dt:float):
 	shoulder=lerpf(shoulder,lateral,alpha)
 	boom=lerpf(boom,distance,alpha)
 	focus=focus.lerp(avatar.position,1.-exp(-dt*(10.1 if riding else 17.8)))
-	var fov:float=tools.fov() if tools else 54.+fast*7.2-(7. if close else 0.)
+	var fov:float=tools.fov() if tools else 54.+fast*7.2+run_fast*5.5-(7. if close else 0.)
 	cam.fov=fov if tools and tools.scoped() else lerpf(cam.fov,fov,alpha)
 	var rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
 	var origin=focus+Vector3.UP*elevator

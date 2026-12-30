@@ -162,7 +162,7 @@ func home():
 			_locked_episode(y)
 			continue
 		label(actions[i],170.+weight*18.,y,33,SOFT.lerp(GOLD,weight))
-		if not paused and i==1:track("DEBUG",343,y-3,19,3.,JADE)
+		if not paused and i==1:track("STORY",343,y-3,19,3.,JADE)
 	chevron(Vector2(445,cy),1.,GOLD)
 	if notice_time>0.:
 		label(notice,151,858,24,GOLD)

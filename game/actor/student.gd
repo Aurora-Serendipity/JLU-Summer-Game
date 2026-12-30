@@ -27,7 +27,7 @@ func _update_motion(mode:String,speed:float,clock:float)->bool:
 	if not is_inside_tree() or body.mesh!=BODY:return false
 	var dt:=clock-_previous_time
 	var delta_yaw:=angle_difference(_previous_yaw,rotation.y)
-	var active:=mode=="walk" and _previous_mode==mode and dt>0. and dt<.15 and position.distance_squared_to(_previous_position)<.68
+	var active:=mode=="walk" and _previous_mode==mode and dt>0. and dt<.15 and position.distance_squared_to(_previous_position)<1.8
 	if active:
 		var target:=clampf(delta_yaw/(7.*dt),-1.,1.)
 		_turn=lerpf(_turn,target,1.-exp(-dt*13.5))
@@ -161,6 +161,7 @@ func pose(mode:String,phase:float,gait:float,speed:float,steer:float,_lean:float
 	var tracked:=_update_motion(mode,speed,clock)
 	var walk:=mode=="walk"
 	var run:=smoothstep(2.25,4.35,speed) if walk else 0.
+	var sprint:=smoothstep(5.2,8.2,speed) if walk else 0.
 	var pace:=smoothstep(.027,1.01,_soft_speed if tracked else speed) if walk else 0.
 	var cycle:=mode=="ride" or mode=="mount"
 	var mount:=phase if mode=="mount" else float(cycle)
@@ -195,7 +196,7 @@ func pose(mode:String,phase:float,gait:float,speed:float,steer:float,_lean:float
 		hip=Vector3(-.069*wobble+.011*crank,.932+.034*bike-.032*wobble+.003*cadence*cos(2.*gait-.75),.189*bike)
 	var hips:=Basis(Vector3.UP,.113*sway+.033*crank+.025*pause-.061*_turn)*Basis(Vector3.BACK,-.034*rolling+.017*crank-.025*pause)
 	var yaw:=-.109*sway+.29*steer*bike+.205*reach+.144*_turn+.052*pause+.047*seat_rest+.028*cadence*sin(gait-.8)
-	var pitch:=-.027-.022*pace-.22*run-.412*bike-.181*sit-.59*squat-.102*reach+.013*breathing+.014*seat_rest-.022*cadence+.012*sin(gait*2.+.4)*pace
+	var pitch:=-.027-.022*pace-.22*run-.06*sprint-.412*bike-.181*sit-.59*squat-.102*reach+.013*breathing+.014*seat_rest-.022*cadence+.012*sin(gait*2.+.4)*pace
 	var roll:=-.022*rolling-.015*crank+.012*sin(clock*1.7)+.032*wobble+.083*_turn*pace+.022*pause+.017*seat_rest
 	var thorax:=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,roll)*Basis(Vector3.RIGHT,pitch)
 	var upper:=hip+thorax*Vector3(0,.05+.003*breathing,0)
@@ -232,8 +233,8 @@ func pose(mode:String,phase:float,gait:float,speed:float,steer:float,_lean:float
 		if walk and pace>0.:
 			var t:=fposmod(gait/TAU+(.5 if i==0 else 0.),1.)
 			var splay:=lerpf(.133,.077,pace)
-			var stride:=lerpf(1.40,2.7,run)
-			var leg_gap:=lerpf(.374,.419,run)
+			var stride:=lerpf(1.40,2.7,run)+.55*sprint
+			var leg_gap:=lerpf(.374,.419,run)+.045*sprint
 			var stance:=2.*leg_gap/stride
 			var swing:=clampf((t-stance)/(1.-stance),0.,1.)
 			var airborne:=sin(PI*swing)
@@ -241,7 +242,7 @@ func pose(mode:String,phase:float,gait:float,speed:float,steer:float,_lean:float
 			# boundary velocity into the swing for heel strike and toe off.
 			var z:=lerpf(-leg_gap,leg_gap,t/stance) if t<stance else leg_gap*cos(PI*swing)
 			z+=stride*(1.-stance)*swing*(1.-swing)*(1.-2.*swing)*exp(-22.*swing*(1.-swing))
-			var lift:=airborne*(.106+run*.188)*(.995+.426*cos(PI*swing))
+			var lift:=airborne*(.106+run*.188+sprint*.045)*(.995+.426*cos(PI*swing))
 			var heel:=.203-.069*run
 			var toe:=-.308-.197*run
 			var support:=clampf(t/stance,0.,1.)
@@ -298,7 +299,7 @@ func pose(mode:String,phase:float,gait:float,speed:float,steer:float,_lean:float
 		var wrist:=Vector3(s*(.255+.006*sin(clock*1.7))+.02*pause,.918+.006*pause*s,-.039-.009*breathing-.012*s*pause)
 		if walk:
 			# Contralateral swing is constrained by shoulder and elbow length.
-			var angle:=-s*cos(gait-.17)*(.39+.345*run)-.117-.137*run+.035*s*sin(2.*gait-.5)+.081*_turn*s
+			var angle:=-s*cos(gait-.17)*(.39+.345*run+.08*sprint)-.117-.137*run+.035*s*sin(2.*gait-.5)+.081*_turn*s
 			var axis:=Basis(Vector3.BACK,s*(.149+.11*run))
 			var lift_arm:=axis*Basis(Vector3.RIGHT,angle)*Vector3.DOWN
 			var swing_arm:=Basis(Vector3.BACK,-s*.018)*Basis(Vector3.RIGHT,angle+.406+.886*run+.086*s*sin(gait+.31))*Vector3.DOWN
